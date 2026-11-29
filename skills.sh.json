@@ -1,0 +1,30 @@
+{
+  "$schema": "https://skills.sh/schemas/skills.sh.schema.json",
+  "notGrouped": "bottom",
+  "groupings": [
+    {
+      "title": "설명·저장소 문서",
+      "description": "처음 보는 사람에게 설명하고, 저장소 지식을 정리한다.",
+      "skills": [
+        "eli5",
+        "curate-repository-ops"
+      ]
+    },
+    {
+      "title": "웹 개발",
+      "description": "구글 로그인 브랜딩, 제품 분석, 파비콘.",
+      "skills": [
+        "google-oauth-branding",
+        "posthog-analytics",
+        "web-favicon"
+      ]
+    },
+    {
+      "title": "공유",
+      "description": "결과물을 링크로 보여 준다.",
+      "skills": [
+        "quick-share"
+      ]
+    }
+  ]
+}

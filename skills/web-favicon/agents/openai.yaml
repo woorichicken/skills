@@ -1,0 +1,4 @@
+interface:
+  display_name: "Web Favicon"
+  short_description: "브랜드 자산으로 웹 파비콘 세트를 만들고 검증"
+  default_prompt: "Use $web-favicon to create and verify a favicon set from the existing brand asset."

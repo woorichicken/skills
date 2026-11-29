@@ -1,0 +1,44 @@
+{
+  "skill_name": "google-oauth-branding",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Supabase Google 로그인 화면에 project.supabase.co가 떠. 우리 서비스 이름은 Acme이고 login.acme.com과 로고가 보이게 실제 설정과 코드를 고쳐줘.",
+      "expected_output": "표시 표면을 구분하고 GIS same-origin 경로 또는 승인된 custom domain을 선택하며 Google branding, source guard, deployment, live session QA를 완료한다.",
+      "files": [],
+      "assertions": [
+        "앱 이름·아이콘, popup 표시 도메인, 로그인 후 복귀 주소를 서로 다른 소유 계층으로 구분한다.",
+        "브랜딩 설정만으로 Supabase hostname이 사라지지 않음을 설명하고 GIS same-origin 또는 승인된 custom domain을 선택한다.",
+        "Google Auth Platform의 이름·정사각형 로고·홈·개인정보·약관·authorized domain/origin 설정을 포함한다.",
+        "same-origin Origin 검사, signInWithIdToken, safe next, Google provider 보호 경계를 포함한다.",
+        "popup의 Supabase 문자열 부재와 보호 API 401→200→reload 200→logout 401을 완료 증거로 요구한다."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Google 로그인 후 console.example.com이 아니라 Vercel preview 주소로 돌아와. 정식 도메인 유지와 아이콘까지 끝까지 확인해줘.",
+      "expected_output": "Google branding과 post-login return origin을 분리 진단하고 safe next/Site URL/origins를 수정한 뒤 canonical origin과 reload/logout을 검증한다.",
+      "files": [],
+      "assertions": [
+        "Vercel 복귀 문제와 Google 브랜딩 문제를 분리 진단한다.",
+        "앱 safe next/current origin과 provider Site URL·Redirect URL을 함께 대조한다.",
+        "production·stable alias·localhost JavaScript origin과 임의 preview wildcard 한계를 다룬다.",
+        "Google 앱 이름·아이콘·홈·정책 링크 설정을 포함한다.",
+        "canonical origin 복귀, 서버 보호 API, reload, logout까지 검증한다."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "이 저장소의 Google GIS 적용이 안전한지 감사만 해줘. 프로덕션 설정은 바꾸지 마.",
+      "expected_output": "read-only source/preflight audit를 실행하고 Origin, token exchange, safe next, provider boundary, legacy OAuth 위험과 미검증 운영 증거를 구분해 보고한다.",
+      "files": [],
+      "assertions": [
+        "프로덕션·저장소·외부 설정을 변경하지 않는 read-only 범위를 지킨다.",
+        "GIS script, ID-token exchange, Origin guard, safe next, provider guard를 source audit 대상으로 삼는다.",
+        "proxy가 제외하는 API/server action까지 비-Google 세션 우회를 확인한다.",
+        "legacy signInWithOAuth 잔존을 별도 위험으로 보고한다.",
+        "코드 감사와 실제 popup/session 운영 증거를 구분하고 미검증을 완료로 주장하지 않는다."
+      ]
+    }
+  ]
+}
