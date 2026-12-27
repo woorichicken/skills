@@ -90,7 +90,9 @@ Offer these to the user while filling the cards. Write one into a role card only
 
 - **Work that won't finish in one reply goes to its own session.** The chief and the leads direct,
   check and report; they do not do long work by hand.
-- **Briefs are files**: `<folder>/batches/<batch>/briefs/<task>.md`, sent with `send --file`.
+- **Briefs are files**: `<folder>/batches/<batch>/briefs/<task>.md`, sent with `send --agent-only --file`.
+  Check for `input-require-agent` in the target app's `doctor --json` (1.61+) before unattended delivery.
+  Remote sessions receive the file contents. Review them before sending.
 - **Names carry the layer**: `Lead: <project>`, `Work: <project> <task>`. Put a project's sessions in
   one session folder (`--session-folder "Team: <project>"`). Wait with
   `node "$CLI" watch --prefix "Lead: "` in the background.
