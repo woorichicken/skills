@@ -1,4 +1,4 @@
-// The rules CLI Manager applies to climanager-plugin.json (app 1.40.0, src/main/plugins/pluginManifest.ts).
+// CLI Manager 1.66.0: src/main/plugins/pluginManifest.ts and src/shared/plugins.ts.
 // A copy, not an import — people writing plugins do not have the app's source. manifest.test.mjs compares this copy
 // with the app's file when a checkout is on this machine, so the two cannot drift silently.
 
@@ -11,6 +11,34 @@ const SERVER_EXTENSIONS = /\.(js|mjs|cjs|ts|mts|cts)$/
 const PANEL_EXTENSIONS = /\.html?$/
 
 const oneLine = (value) => value.replace(/\s+/g, ' ').trim()
+
+export const PLUGIN_MENTION_DEFAULT_TRIGGER = '@'
+export const PLUGIN_MENTION_TRIGGERS = ['&', '%', '+', '=', '^', ';', '|']
+const PLUGIN_MENTION_TAKEN = {
+    '/': 'commands and skills in Claude Code, Codex and agy',
+    '!': 'shell mode in Claude Code, Codex and agy',
+    '?': 'the shortcut help in Claude Code, Codex and agy',
+    $: 'Codex skills',
+    ':': 'emoji shortcodes in Claude Code',
+    '#': 'pull request numbers and Markdown headings',
+    '~': 'home folder paths',
+    '.': 'relative paths',
+    '-': 'list items and command options',
+    '*': 'Markdown lists and emphasis',
+    '>': 'Markdown quotes',
+    '`': 'code',
+    '"': 'quotes',
+    "'": 'quotes',
+    '\\': 'escapes'
+}
+
+export function pluginMentionTriggerError(value) {
+    const allowed = `Use one of ${PLUGIN_MENTION_TRIGGERS.join(' ')}, or leave "trigger" out for the @ menu`
+    if (typeof value !== 'string' || [...value].length !== 1) return `"mentions.trigger" must be one character. ${allowed}`
+    if (value === PLUGIN_MENTION_DEFAULT_TRIGGER || PLUGIN_MENTION_TRIGGERS.includes(value)) return null
+    const taken = PLUGIN_MENTION_TAKEN[value]
+    return taken ? `"mentions.trigger" "${value}" is taken: ${taken}. ${allowed}` : `"mentions.trigger" "${value}" is not one the app opens a menu for. ${allowed}`
+}
 
 /** A relative path inside the plugin's folder: plain segments, no dot folders. */
 export function pluginRelativePath(value) {
@@ -85,7 +113,19 @@ export function parsePluginManifest(raw) {
     if (obj.mentions !== undefined && obj.mentions !== null) {
         const m = obj.mentions
         if (!server) return { error: '"mentions" needs a "server" to answer them' }
-        mentions = { title: (m && typeof m === 'object' ? text(m.title, MAX_TITLE) : null) ?? name }
+        const given = m && typeof m === 'object' ? m : {}
+        const trigger = given.trigger ?? PLUGIN_MENTION_DEFAULT_TRIGGER
+        const problem = pluginMentionTriggerError(trigger)
+        if (problem) return { error: problem }
+        mentions = { title: text(given.title, MAX_TITLE) ?? name, trigger }
+    }
+
+    let usage
+    if (obj.usage !== undefined) {
+        if (!server) return { error: '"usage" needs a "server"' }
+        const title = text(obj.usage?.title, MAX_TITLE)
+        if (!title) return { error: '"usage.title" is missing' }
+        usage = { title }
     }
 
     const network = []
@@ -105,7 +145,10 @@ export function parsePluginManifest(raw) {
     }
 
     return {
-        manifest: { id: obj.id, name, version, description: text(obj.description, MAX_DESCRIPTION) ?? '', requiresApp, server, panel, mentions, network, feedback }
+        manifest: {
+            id: obj.id, name, version, description: text(obj.description, MAX_DESCRIPTION) ?? '',
+            requiresApp, server, panel, mentions, ...(usage ? { usage } : {}), network, feedback
+        }
     }
 }
 

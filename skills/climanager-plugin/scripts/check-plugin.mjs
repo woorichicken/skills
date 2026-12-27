@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // Check a plugin folder the way CLI Manager will read it, and (with --run) talk to its server like the app does.
-//   node check-plugin.mjs <folder> [--run] [--call <method>[=<json params>]]… [--app-version 1.40.0]
+//   node check-plugin.mjs <folder> [--run] [--call <method>[=<json params>]]… [--app-version 1.66.0]
 // Exit: 0 all pass (warnings allowed) · 1 something the app would refuse or trip on · 2 usage
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { constants, existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { open } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve, sep } from 'node:path'
 import { createInterface } from 'node:readline'
+import { fileURLToPath } from 'node:url'
 import { parsePluginManifest, versionSatisfies } from './manifest.mjs'
 
 export const MENTIONS_TIMEOUT_MS = 1500 // the app leaves the @ group out after this
@@ -14,6 +16,29 @@ export const CALL_TIMEOUT_MS = 15000 // a panel call
 export const STDIN_EXIT_MS = 2000 // the app sends SIGKILL 2 s after SIGTERM; a server must end on its own when stdin closes
 export const MAX_FILES = 5000 // install refuses more (node_modules is not counted)
 const MAX_MENTION_ROWS = 8
+const MAX_MANIFEST_BYTES = 256 * 1024
+const APP_VERSION = '1.66.0'
+
+async function readManifest(root) {
+    const name = 'climanager-plugin.json'
+    const plainFile = `${name} must be a plain file in the plugin's folder`
+    let file
+    try {
+        file = await open(join(root, name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    } catch (error) {
+        return { error: error.code === 'ELOOP' ? plainFile : `no ${name} in the folder` }
+    }
+    try {
+        const info = await file.stat()
+        if (!info.isFile()) return { error: plainFile }
+        if (info.size > MAX_MANIFEST_BYTES) return { error: `${name} is larger than ${MAX_MANIFEST_BYTES / 1024} KB` }
+        return parsePluginManifest(await file.readFile('utf8'))
+    } catch {
+        return { error: `Could not read ${name}` }
+    } finally {
+        await file.close()
+    }
+}
 
 export async function checkPlugin(folder, { run = false, calls = [], appVersion = null } = {}) {
     const results = []
@@ -21,19 +46,15 @@ export async function checkPlugin(folder, { run = false, calls = [], appVersion 
     const warn = (what) => results.push({ level: 'warn', what })
     const fail = (what) => results.push({ level: 'fail', what })
     const root = resolve(folder)
-    const file = join(root, 'climanager-plugin.json')
-    if (!existsSync(file)) {
-        fail('no climanager-plugin.json in the folder')
-        return results
-    }
-    const parsed = parsePluginManifest(readFileSync(file, 'utf8'))
+    const parsed = await readManifest(root)
     if ('error' in parsed) {
         fail(`manifest: ${parsed.error}`)
         return results
     }
     const m = parsed.manifest
-    pass(`manifest: ${m.id} ${m.version} — server ${m.server ?? 'none'} · panel ${m.panel?.entry ?? 'none'} · @ ${m.mentions ? m.mentions.title : 'none'} · network ${m.network.length ? m.network.join(' ') : 'none'}`)
-    if (!m.requiresApp) warn('no "requires.climanager" — older apps without plugins ignore it anyway; ">=1.40.0" says what you tested')
+    const menu = m.mentions ? `${m.mentions.trigger} ${m.mentions.title}` : 'none'
+    pass(`manifest: ${m.id} ${m.version} — server ${m.server ?? 'none'} · panel ${m.panel?.entry ?? 'none'} · menu ${menu} · usage ${m.usage?.title ?? 'none'} · network ${m.network.length ? m.network.join(' ') : 'none'}`)
+    if (!m.requiresApp) warn('no "requires.climanager" — specify the earliest app version your plugin supports')
     else if (appVersion && !versionSatisfies(appVersion, m.requiresApp)) fail(`requires ${m.requiresApp}, app is ${appVersion} — the plugin stays off`)
 
     const realRoot = realpathSync(root)
@@ -64,18 +85,44 @@ export async function checkPlugin(folder, { run = false, calls = [], appVersion 
     if (m.server && /\.(ts|mts|cts)$/.test(m.server)) warn('a TypeScript server runs with Node type stripping — imports of packages need a bundle or a shipped node_modules')
     if (m.network.some((o) => o.startsWith('http:'))) warn('an http origin on this machine — fine for a local service, shown to the person before install')
 
-    if (run) {
+    if (run && !results.some((r) => r.level === 'fail')) {
         if (!m.server) warn('--run: no server to run')
-        else await runServer(root, m, calls, { pass, warn, fail })
+        else await runServer(root, m, calls, appVersion ?? APP_VERSION, { pass, warn, fail })
     }
     return results
 }
 
-async function runServer(root, m, calls, { pass, warn, fail }) {
+// UsageListReader accepts empty lists and skips unreadable entries within these limits.
+const MAX_SERVICES = 16
+const MAX_ROWS = 32
+const MAX_WINDOWS = 8
+const usageText = (value, max) => typeof value === 'string' ? value.slice(0, max + 256).replace(/[\s\u0000-\u001f\u007f]+/g, ' ').trim() : ''
+
+function usageTime(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|[+-]\d\d:\d\d)$/.test(value)) return false
+    const day = value.slice(0, 10)
+    return Number.isFinite(Date.parse(value)) && new Date(day).toISOString().startsWith(day)
+}
+
+function readableUsage(value) {
+    const validWindow = (item) => usageText(item?.label, 24) && Number.isFinite(item.usedPercent) &&
+        item.usedPercent >= 0 && (item.resetsAt === null || usageTime(item.resetsAt))
+    const validRow = (row) => {
+        if (!Array.isArray(row?.windows)) return false
+        const status = usageText(row.status, 40)
+        return !row.windows.length || (status && status !== 'ok') || row.windows.slice(0, MAX_WINDOWS).some(validWindow)
+    }
+    const validService = (item) => usageText(item?.name, 64) && [undefined, 'claude', 'codex'].includes(item.agent) &&
+        Array.isArray(item.rows) && (!item.rows.length || item.rows.slice(0, MAX_ROWS).some(validRow))
+    return usageTime(value?.readAt) && Array.isArray(value.services) &&
+        (!value.services.length || value.services.slice(0, MAX_SERVICES).some(validService))
+}
+
+async function runServer(root, m, calls, appVersion, { pass, warn, fail }) {
     const data = mkdtempSync(join(tmpdir(), 'plugin-data-'))
     const child = spawn(process.execPath, [m.server], {
         cwd: root,
-        env: { ...process.env, CLIMANAGER_PLUGIN_ID: m.id, CLIMANAGER_PLUGIN_DIR: root, CLIMANAGER_PLUGIN_DATA: data, CLIMANAGER_APP_VERSION: '1.40.0' },
+        env: { ...process.env, CLIMANAGER_PLUGIN_ID: m.id, CLIMANAGER_PLUGIN_DIR: root, CLIMANAGER_PLUGIN_DATA: data, CLIMANAGER_APP_VERSION: appVersion },
         stdio: ['pipe', 'pipe', 'pipe']
     })
     const pending = new Map()
@@ -102,7 +149,7 @@ async function runServer(root, m, calls, { pass, warn, fail }) {
         if (exited) { fail(`server exited at start (code ${exited.code}) — log: ${log.join('').trim().slice(-300)}`); return }
         if (m.mentions) {
             const r = await call('mentions.search', { query: '', session: null }, MENTIONS_TIMEOUT_MS)
-            if (r.timeout) fail(`mentions.search did not answer in ${MENTIONS_TIMEOUT_MS} ms — the @ group would be left out`)
+            if (r.timeout) fail(`mentions.search did not answer in ${MENTIONS_TIMEOUT_MS} ms — the ${m.mentions.trigger} group would be left out`)
             else if (r.msg.error) fail(`mentions.search answered an error: ${r.msg.error.message}`)
             else if (!Array.isArray(r.msg.result)) fail('mentions.search must answer a list of { id?, label, detail?, text? }')
             else {
@@ -112,14 +159,19 @@ async function runServer(root, m, calls, { pass, warn, fail }) {
                 if (r.msg.result.length > MAX_MENTION_ROWS) warn(`${r.msg.result.length} rows — the app uses the first ${MAX_MENTION_ROWS}`)
             }
         }
-        for (const spec of calls) {
+        const methods = m.usage && !calls.includes('usage.read') ? ['usage.read', ...calls] : calls
+        for (const spec of methods) {
             const eq = spec.indexOf('=')
             const method = eq >= 0 ? spec.slice(0, eq) : spec
             let params = {}
             if (eq >= 0) { try { params = JSON.parse(spec.slice(eq + 1)) } catch { fail(`--call ${method}: params are not JSON`); continue } }
             const r = await call(method, params, CALL_TIMEOUT_MS)
-            if (r.timeout) fail(`${method} did not answer in ${CALL_TIMEOUT_MS / 1000} s — a panel call would fail`)
-            else if (r.msg.error) warn(`${method} answered an error: ${r.msg.error.message}`)
+            if (r.timeout) fail(`${method} did not answer in ${CALL_TIMEOUT_MS / 1000} s`)
+            else if (method === 'usage.read') {
+                if (r.msg.error) fail('usage.read returned an error')
+                else if (!readableUsage(r.msg.result)) fail('usage.read must return a timestamped { readAt, services } reading')
+                else pass(`usage.read answered in ${r.ms} ms`)
+            } else if (r.msg.error) warn(`${method} answered an error: ${r.msg.error.message}`)
             else pass(`${method} answered in ${r.ms} ms: ${JSON.stringify(r.msg.result).slice(0, 120)}`)
         }
         const unknown = await call('__climanager_check_unknown__', {}, 3000)
@@ -137,7 +189,7 @@ async function runServer(root, m, calls, { pass, warn, fail }) {
     }
 }
 
-const isMain = process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)
+const isMain = process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
 if (isMain) {
     const args = process.argv.slice(2)
     const folder = args[0] && !args[0].startsWith('--') ? args[0] : null
