@@ -1,9 +1,11 @@
 ---
 name: web-favicon
-description: Create, replace, or repair website favicons from an existing logo, mascot, or brand asset and verify the browser receives them. Use for missing/default favicons, browser-tab icons, Apple touch icons, PWA icons, or favicon cache/debugging in framework apps such as Next.js. Reuse an approved brand source before generating new artwork.
+description: "기존 로고로 사이트 아이콘을 만들고 브라우저에서 확인한다. 「파비콘 바꿔줘」「탭에 기본 아이콘이 떠」."
 ---
 
 # Web Favicon
+
+새 그림보다 승인된 브랜드 자료를 우선한다. Apple 터치·PWA 아이콘과 캐시 문제도 확인한다.
 
 Prefer the highest-authority existing asset: a brand/character manifest or approved small-size fallback, then an app-owned logo or mascot, then other marketing artwork. Read nearby brand guidance before cropping or adding a background. Generate new artwork only when no suitable source exists.
 
