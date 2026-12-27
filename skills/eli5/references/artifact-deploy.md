@@ -14,8 +14,8 @@ artifacts/eli5-<slug>.artifact.html   ← 배포본 (shell 없음)
 
 ### 배포본 만들기
 
-1. **`artifact-design` 스킬을 먼저 로드한다.** Artifact 도구가 요구하는 절차이고, 거기서
-   테마 토큰·타이포·팔레트 기준이 온다.
+1. **아티팩트 서버의 `guide`(pages · design 주제)를 먼저 읽는다.** 발행 규칙과 테마 토큰·타이포·팔레트 기준이 거기서 온다
+   (옛 `artifact-design` 스킬은 없다 — 2026-12-15 확인).
 2. `<!doctype>` · `<html>` · `<head>` · `<body>` 태그를 **전부 뺀다.** `<title>` 과 `<style>` 은
    파일 맨 위에 그대로 남긴다 — `<title>` 이 갤러리·탭에 뜨는 이름이다.
 3. `<meta viewport>` 도 뺀다(호스트가 넣는다).

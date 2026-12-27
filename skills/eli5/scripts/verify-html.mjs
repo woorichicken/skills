@@ -45,7 +45,7 @@ const accessibleSvgCount = (html.match(/<svg\b(?=[^>]*\brole=["']img["'])[^>]*>/
 const panelCount = (html.match(/\bdata-eli5-panel(?:\s|=|>)/gi) ?? []).length;
 const factCount = (html.match(/\bdata-eli5-fact(?:\s|=|>)/gi) ?? []).length;
 const classificationCount = (html.match(/\bdata-eli5-classification(?:\s|=|>)/gi) ?? []).length;
-const routeCount = (html.match(/\bdata-eli5-route(?:\s|=|>)/gi) ?? []).length;
+const routeCount = (html.match(/\bdata-eli5-route(?:\s|=|>|\/)/gi) ?? []).length;
 const feedbackCount = (html.match(/eli5:feedback:start/g) ?? []).length;
 const summaryCount = (html.match(/\bdata-eli5-summary(?:\s|=|>)/gi) ?? []).length;
 // 표시 속성(data-eli5-example 등)이 붙은 요소를 같은 이름의 닫는 태그까지 통째로 떼어 낸다(안에 같은 태그가 겹쳐도 짝을 센다).
