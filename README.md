@@ -34,8 +34,8 @@ Claude Code와 Codex에서 씁니다. 필요한 스킬만 하나씩 설치할 �
 
 | Skill | 언제 쓰나 |
 | --- | --- |
-| [`beastbane`](skills/beastbane/SKILL.md) · [소개와 데모](https://github.com/woorichicken/beastbane) | 새 모델로 기존 코드를 다시 훑을 때. 놓친 버그를 재현하고, 고친 뒤 원래 되던 동작이 그대로인지 확인합니다 (영어) |
-| [`kucharski-ux-eye`](skills/kucharski-ux-eye/SKILL.md) · [소개와 전후 화면](https://github.com/woorichicken/kucharski-ux-eye) | AI가 만든 대시보드가 왜 보기 나쁜지 10가지 렌즈로 재고 고칠 때 |
+| [`beastbane`](skills/beastbane/SKILL.md) · [데모](https://github.com/woorichicken/beastbane#two-patches-which-one-ships) | 새 모델로 기존 코드를 다시 훑을 때. 놓친 버그를 재현하고, 고친 뒤 원래 되던 동작이 그대로인지 확인합니다 (영어) |
+| [`kucharski-ux-eye`](skills/kucharski-ux-eye/SKILL.md) · [전후 화면](https://github.com/woorichicken/kucharski-ux-eye#readme) | AI가 만든 대시보드가 왜 보기 나쁜지 10가지 렌즈로 재고 고칠 때 |
 
 ### 에이전트 여럿 돌리기
 
@@ -43,11 +43,11 @@ Claude Code와 Codex에서 씁니다. 필요한 스킬만 하나씩 설치할 �
 
 | Skill | 언제 쓰나 |
 | --- | --- |
-| [`climanager-session`](skills/climanager-session/SKILL.md) · [소개](https://github.com/woorichicken/climanager-session) | 앱 안에 보이는 터미널을 열고 코딩 에이전트를 돌릴 때 |
+| [`climanager-session`](skills/climanager-session/SKILL.md) | 앱 안에 보이는 터미널을 열고 코딩 에이전트를 돌릴 때 |
 | [`climanager-onboarding`](skills/climanager-onboarding/SKILL.md) | 앱을 처음 연결할 때. `climanager-session` 이 필요합니다 |
 | [`climanager-team`](skills/climanager-team/SKILL.md) | 에이전트 세션 여럿을 총괄·팀장·작업으로 나눠 굴릴 폴더를 만들 때. `climanager-session` 이 필요합니다 |
 | [`climanager-plugin`](skills/climanager-plugin/SKILL.md) | 앱 플러그인을 만들고 검사할 때 |
-| [`auth-queue`](skills/auth-queue/SKILL.md) · [소개](https://github.com/woorichicken/auth-queue) | 보안문자·QR·본인인증처럼 사람만 할 수 있는 단계를 큐 하나로 모아 처리할 때. 보안문자를 대신 풀지 않습니다 |
+| [`auth-queue`](skills/auth-queue/SKILL.md) | 보안문자·QR·본인인증처럼 사람만 할 수 있는 단계를 큐 하나로 모아 처리할 때. 보안문자를 대신 풀지 않습니다 |
 
 ## 설치
 
@@ -101,9 +101,9 @@ npx skills add woorichicken/skills@auth-queue
 - `google-oauth-branding` 은 Google Cloud Console 설정을, `posthog-analytics` 는 PostHog 프로젝트와 앱 코드를 바꿉니다. 실행 전에 각 `SKILL.md` 를 읽어 보세요.
 - `quick-share` 가 만든 주소는 60분 동안 누구나 열 수 있습니다. 비밀이 든 파일은 올리지 마세요.
 
-## 따로 저장소가 있는 스킬
+## 옮겨 온 스킬
 
-`beastbane` · `kucharski-ux-eye` · `auth-queue` · `climanager-*` 는 개별 저장소가 정본이고, 여기 있는 것은 옮겨 온 사본입니다. 어느 쪽에서 설치해도 됩니다. 이슈와 수정 제안은 개별 저장소에 남겨 주세요.
+`beastbane` · `kucharski-ux-eye` · `auth-queue` · `climanager-*` 는 저장소가 따로 있다가 2026-12-27에 여기로 옮겼습니다. 옛 저장소는 보관 상태라 읽을 수만 있고, 앞으로의 갱신은 여기에만 올라갑니다. 옛 저장소에서 설치했다면 위 명령으로 다시 설치해 주세요. 이슈와 수정 제안도 이 저장소에 남겨 주세요.
 
 ## 출처 · 보안 제보 · License
 

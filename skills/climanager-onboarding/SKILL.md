@@ -23,7 +23,7 @@ CLI=~/.claude/skills/climanager-session/scripts/clim.mjs     # other agents: the
 ## 0. Before you start
 
 - This skill drives the app through `climanager-session`. If `$CLI` does not exist, install it first —
-  `npx skills add woorichicken/climanager-session@climanager-session -g` (the same command the
+  `npx skills add woorichicken/skills@climanager-session -g` (the same command the
   Getting started card shows). Ask before installing.
 - Anything the user has to decide (which folder, whether to turn something on) is a question: ask and
   wait. Never guess a folder and register it.

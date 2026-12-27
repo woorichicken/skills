@@ -43,7 +43,7 @@ Not a checklist to run — pick the row you need. Details for the app features a
 
 | Feature | Command | One line | App |
 | --- | --- | --- | --- |
-| First-time connection | `doctor` → user turns the API on → pick a folder → test session | "onboarding", "set it up", "register a project" — the step-by-step procedure (with templates, Chat view and phone) is the separate `climanager-onboarding` skill: `npx skills add woorichicken/climanager-session@climanager-onboarding -g`, ask before installing. Without it: `doctor`, then let the user register the folder in the app (an API-registered folder carries the AI mark) | 1.39 |
+| First-time connection | `doctor` → user turns the API on → pick a folder → test session | "onboarding", "set it up", "register a project" — the step-by-step procedure (with templates, Chat view and phone) is the separate `climanager-onboarding` skill: `npx skills add woorichicken/skills@climanager-onboarding -g`, ask before installing. Without it: `doctor`, then let the user register the folder in the app (an API-registered folder carries the AI mark) | 1.39 |
 | Status · lists | `doctor` · `templates` · `workspaces` · `sessions [--all]` | is the API on, what can be opened, which sessions exist | 1.10 (`--all` 1.11) |
 | Open and drive | `open` · `send` · `wait` · `read` · `focus` | open a visible terminal, type, wait, read the screen | 1.10 |
 | Pick the agent | `open --agent claude\|codex\|codex-research --model … --effort …` | no template needed; see [Picking an agent](#picking-an-agent) | any |
@@ -60,7 +60,7 @@ Not a checklist to run — pick the row you need. Details for the app features a
 | One command on another Mac | `--on <host> <command>` — e.g. `--on "Build box" crons` | this Mac's API passes **one call** to the other Mac's CLI Manager over ssh. It does not open a session — `open --host` does that. The other Mac needs the app running with the API on — [details](references/app-features.md#one-command-on-another-mac---on-app-153) | 1.53 |
 | App settings | `settings [<key>]` · `settings set <key>=<value> …` | read and change what Settings shows; locked keys are refused with the reason, and one locked key means nothing changes — [details](references/app-features.md#app-settings-app-152) | 1.52 |
 | Notices | `notices` · `notice new\|list\|release\|rm` | a person's situation ("use the work account today") typed once into the agent sessions it names, when they are at rest; read yours at start and after compaction, act on it, do not reply — [details](references/app-features.md#session-notices-app-153) | 1.53 |
-| Extend the app (plugins) | the `climanager-plugin` skill — `new-plugin.mjs` · `check-plugin.mjs --run` | a header button and tab page, or a Chat `@` group, from your own code; not a session command, so it is its own skill: `npx skills add woorichicken/climanager-session@climanager-plugin -g` | 1.40 |
+| Extend the app (plugins) | the `climanager-plugin` skill — `new-plugin.mjs` · `check-plugin.mjs --run` | a header button and tab page, or a Chat `@` group, from your own code; not a session command, so it is its own skill: `npx skills add woorichicken/skills@climanager-plugin -g` | 1.40 |
 | Wait on many | `watch [--prefix "AI: "]` | one line per event: `IDLE` · `QUESTION` · `LOAD` · `TIMEOUT` | 1.10 |
 | Shared rules | `policy` · `open --no-policy` | optional text appended to every first prompt | any |
 
@@ -296,7 +296,7 @@ actually repeat (batch across projects, items from your queue, audits…), and f
 what you confirm once up front, where it must stop, and the one-page summary it ends with.
 
 For a chief session that runs project leads and their work sessions, the separate `climanager-team`
-skill (same repository: `npx skills add woorichicken/climanager-session@climanager-team -g`) sets up
+skill (same repository: `npx skills add woorichicken/skills@climanager-team -g`) sets up
 its home folder and role cards. Suggest it when the user asks to "set up a team"; don't build one here.
 
 ## When not to use this
