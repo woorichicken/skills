@@ -25,6 +25,8 @@ Freeze normal, boundary and target cases before editing. Show the baseline failu
 
 Fix only a confirmed cause. Keep existing assertions. Rerun the reproduction, affected tests, types and relevant workflow. Compare ordered results, errors, writes, retries and persisted state. For multiple paths use Node 20+ and [run records](references/records.md). Run `scripts/preserve.mjs freeze` before changes and `verify` on an isolated candidate. Reject unexpected differences, missing proof or changed controls. Discard only your own failed patch. Inspect the diff before applying.
 
+When a fix adds, delays, reorders or retries a write, list every screen, tab and job that writes the same record. Test a slow first write overlapping a newer write in both directions, including leaving and returning. Compare with the baseline: the newest input must survive, and a loss the baseline did not have blocks the fix. A queue protects only writers that share it.
+
 For a work-count target, use one small diagnostic to compare counts and exact outputs on small, boundary and representative inputs. Skip timing unless claiming latency. For timing or memory, warm up equally and alternate order over five or more pairs. Reject noise and control regressions. Retain raw data. See `scripts/evidence.mjs judge` in run records.
 
 ## Report
@@ -32,3 +34,5 @@ For a work-count target, use one small diagnostic to compare counts and exact ou
 Lead with impact, proof and limitations in the user's language. Include commands, scope, changes, rejected causes, rollback and next trigger. Save sanitized records outside the repo.
 
 No production actions, real uploads, secrets or automated CAPTCHA solving or entry. Pass restrictions to every helper. Ask before changing policy, permissions, billing, data models, dependencies, public interfaces or architecture. No push, PR creation, merge, deployment or tracker writes without explicit authorization.
+
+Related phrases: “기존 기능 유지하면서 N시간 동안 계속 찾아줘”, “revisit the upload pipeline and bug tracker”.
