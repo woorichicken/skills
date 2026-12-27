@@ -22,9 +22,8 @@ CLI=~/.claude/skills/climanager-session/scripts/clim.mjs     # other agents: the
 
 ## 0. Before you start
 
-- This skill drives the app through `climanager-session`. If `$CLI` does not exist, install it first —
-  `npx skills add woorichicken/skills@climanager-session -g` (the same command the
-  Getting started card shows). Ask before installing.
+- This skill drives the app through `climanager-session`. If `$CLI` does not exist, ask before installing it with
+  `npx skills add woorichicken/skills@climanager-session -g`.
 - Anything the user has to decide (which folder, whether to turn something on) is a question: ask and
   wait. Never guess a folder and register it.
 - `doctor` prints the app version. Each part of step 4 names the version it needs; if the app is older,
@@ -39,7 +38,7 @@ node "$CLI" doctor
 | Result | What to do |
 | --- | --- |
 | `OK …` | go to step 2 |
-| exit 5 | **Stop and ask the user to turn it on**: "In CLI Manager, press **Turn on AI Control API** on the Getting started card, or switch on Settings › Agents › AI Control API." The user does this — it is off by default. It opens a server on this Mac only (`127.0.0.1`, token-protected), and an agent can then open sessions and type into them. Run `doctor` again when they say it is on |
+| exit 5 | **Stop and ask the user to turn it on.** In **Settings › Agents**, switch on **Enable AI Control API**. The Getting started card links there via **Open Settings › Agents** (app 1.48+). The user does this — it is off by default. It opens a server on this Mac only (`127.0.0.1`, token-protected), and an agent can then open sessions and type into them. Run `doctor` again when they say it is on |
 | app not running | ask them to open it. If there is no card and no Settings entry, the app is too old — point them to the latest release |
 
 ## 2. Which project? — ask the user
@@ -78,14 +77,14 @@ None of these can be switched on through the API. Explain, let the user do it in
 ### 4a. Templates — what a session starts with
 
 ```bash
-node "$CLI" templates         # empty → nothing saved yet; the + menu still has Claude Code, Codex and Antigravity
+node "$CLI" templates         # empty → no saved templates
 ```
 
-- The folder's `+` menu always lists Claude Code, Codex and Antigravity. A template is the user's own line in that menu:
-  Settings › Templates › add one, with **Name**, **Command** (for example `claude --model sonnet`, or `npm run dev`) and **Icon**
-  (a logo image from app 1.34).
-- **Open in** (app 1.38): Terminal or Chat — which view a new session from that template opens in. It only matters when the
-  command starts Claude Code or Codex.
+- The folder's `+` menu has built-in entries for Claude Code, Codex, Antigravity and OpenCode (app 1.39+).
+  To add a custom entry, choose **Settings › Templates › Add Template**. Fill in **Template Name** and **Command**
+  (for example `claude --model sonnet` or `npm run dev`), then choose an **Icon** or **Logo (optional)** (app 1.34+).
+- **Open in** (app 1.38+) sets the initial view for Claude Code or Codex. Choose **Chat** or **Terminal**.
+  **Default** (app 1.52+) follows **Settings › Chat › Open new sessions in**.
 - The first templates also get number shortcuts (⌘T then a number). Run `templates` again afterwards: the new name is what
   `open --template "<name>"` takes.
 - Do not write the template for them — the command is theirs (aliases, models, flags).
@@ -97,7 +96,7 @@ node "$CLI" templates         # empty → nothing saved yet; the + menu still ha
   and a message box that types into the same terminal.
 - The step 3 test session runs a shell, so it has no Chat. To show it, the user can open Claude Code from the `+` menu and press
   the toggle. If you open one for them instead, **ask first** — an agent session uses their model quota.
-- Settings › Chat has the options (quick replies, Enter to send, dictation).
+- **Settings › Chat** includes **Quick replies**, **Enter sends** and **Dictation language** (app 1.63+).
 
 ### 4c. Phone — see and answer sessions away from the Mac (app 1.26)
 
@@ -110,16 +109,17 @@ The Mac runs a small second server for it, so this is the user's decision. Say w
    The app never runs it, and neither do you. Never use `tailscale funnel` (the public internet; the app refuses it). Settings
    also shows the command that undoes it.
 4. **Scan the QR code** with the phone. A phone signed in to the same Tailscale account gets in without a code; any other device
-   pairs with the six-digit code from "Pair another device", as *can type* or *view only*. On iPhone, Share → Add to Home Screen
+   pairs with a six-digit code. Under **Pair another device**, choose **Code — can type** or **Code — view only**. On iPhone, Share → Add to Home Screen
    for alerts (iOS 16.4+).
 
-What the phone can do: the session list, a session's Chat and terminal, answering question cards, alerts when an agent waits.
+In app 1.66+, choose **View › Work** on the Mac. On the phone, the tab is still **Board**.
+The phone shows the session list, a session's Chat and terminal, question cards you can answer, and alerts when an agent waits.
 It cannot create sessions, and the terminal keeps the Mac's size. Settings › Phone lists connected devices with a disconnect
 button each.
 
 ## 5. Wrap up
 
-- API docs: <https://climanager.solhun.com/docs/ai-control-api> (the card's "API docs" button opens the same address).
+- [AI Control API documentation](https://github.com/woorichicken/CLI_manager/blob/v1.66.0/docs/architecture/control-api.md)
 - Point at what to try next: "Basic flow" in `climanager-session` to open a session and give it work; `inbox` when you need
   the user's hands. If they want one agent to run the others (a chief, a lead per project), mention the optional
   `climanager-team` skill — install it only if they ask.
