@@ -3,6 +3,7 @@
 //   그래서 쓰기는 모두 authq CLI 를 거치고, 짧은 파일 잠금 + 임시 파일 → rename 으로 원자적으로 바꾼다. QUEUE.md·queue.html 은 그 결과물일 뿐이다.
 import { readFileSync, writeFileSync, appendFileSync, renameSync, openSync, closeSync, unlinkSync, existsSync, mkdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
 
@@ -29,17 +30,30 @@ export const MAX_REFRESH = 5;
 
 // ---------- 레인·사람에게 말 걸기 ----------
 // AUTHQ_DRY=1 이면 clim 을 부르지 않고 찍기만 한다(시험).
-// 알림 명령은 바꿀 수 있다 — 기본은 CLI Manager 의 `clim send <세션> <글>`. 다른 도구면 AUTHQ_SEND_CMD="mycmd send" (뒤에 <레인> <글> 이 붙는다).
+// 알림 명령은 바꿀 수 있다 — 기본은 CLI Manager 의 `clim send --agent-only <세션> <글>`(에이전트가 꺼진 셸에는 안 친다 · 이 옵션을 모르는 clim 은 무시하고 전처럼 친다). 다른 도구면 AUTHQ_SEND_CMD="mycmd send" (뒤에 <레인> <글> 이 붙는다).
 // 명령이 없으면(ENOENT) 알림만 건너뛴다 — 큐 상태는 이미 바뀌었다.
-export const SEND_CMD = (process.env.AUTHQ_SEND_CMD || 'clim send').split(' ');
+export const SEND_CMD = (process.env.AUTHQ_SEND_CMD || 'clim send --agent-only').split(' ');
 export const INBOX_CMD = (process.env.AUTHQ_INBOX_CMD || 'clim inbox login').split(' ');
+// clim send 는 시작 중인 세션을 30초 기다린 뒤 12 로 끝난다 — 그보다 먼저 끊으면 안 들어갔는지를 모르게 된다.
+const NOTIFY_TIMEOUT_MS = 90_000;
+// 글이 안 들어간 것이 확실한 답만. 3·4·14 는 글을 넣은 뒤에도 나와서(제출 미확인) clim 이 쓴 문장까지 본다.
+// 1·5·6·7·8·시간 초과는 모름이다 — 5 는 보낸 뒤 확인하다 앱이 꺼져도 난다.
+const NOT_SENT = { 2: /^/, 3: /^질문이 떠 있습니다/m, 4: /^세션을 찾지 못했습니다/m, 12: /^/, 14: /다른 글이 있다 — 보내지 않았습니다/ };
 export function runNotify(cmd, ...args) {
-  const r = spawnSync(cmd[0], [...cmd.slice(1), ...args], { encoding: 'utf8', timeout: 30_000 });
-  return !r.error;
+  const r = spawnSync(cmd[0], [...cmd.slice(1), ...args], { encoding: 'utf8', timeout: NOTIFY_TIMEOUT_MS });
+  return { ok: r.status === 0, status: r.status, notSent: r.error?.code === 'ENOENT' || !!NOT_SENT[r.status]?.test(r.stderr), why: r.status === null ? r.error?.code || r.signal : `종료 ${r.status}` };
 }
 export function tellLane(lane, msg) {
-  if (process.env.AUTHQ_DRY === '1') { console.log(`DRY send ${lane}: ${msg}`); return; }
-  runNotify(SEND_CMD, lane, msg);
+  if (process.env.AUTHQ_DRY === '1') { console.log(`DRY send ${lane}: ${msg}`); return { ok: true }; }
+  return runNotify(SEND_CMD, lane, msg);
+}
+// 줄마다 레인에 가는 알림. 안 들어간 것이 확실하면 그 줄의 마지막 기록에 글을 남긴다 — 감시기가 다음 바퀴에 다시 보낸다. 그 밖(들어감·모름)이면 남아 있던 같은 글을 지운다
+export function tellRow(it, msg, send = tellLane) {
+  const at = it.history?.at(-1)?.at, r = send(it.lane, msg);
+  updateQueue(q => {
+    for (const e of q.items.find(x => x.id === it.id)?.history || []) { if (e.untold === msg) delete e.untold; if (r.notSent && e.at === at) e.untold = msg; }
+  });
+  return r;
 }
 
 // ---------- 피드백 — 사람이 플러그인·화면에서 남긴 의견(queue.json 과 따로, 줄 단위 추가만) ----------
@@ -59,12 +73,26 @@ export function readFeedback() {
   if (!existsSync(FEEDBACK_FILE)) return [];
   return readFileSync(FEEDBACK_FILE, 'utf8').split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
 }
-export function unseenFeedback() {
-  const seen = existsSync(FEEDBACK_SEEN) ? Number(readFileSync(FEEDBACK_SEEN, 'utf8')) || 0 : 0;
-  const all = readFeedback();
-  return { all, fresh: all.slice(seen), total: all.length };
+// 읽음은 의견마다 적는다. 앞에서부터 빈틈없이 읽었으면 개수(옛 형식)로, 빈틈이 있을 때만 의견 목록으로 — 옛 코드로 도는 감시기는 목록을 0 으로 읽어 다 다시 보낸다
+const feedbackKey = f => createHash('sha1').update(JSON.stringify(f)).digest('hex').slice(0, 16);
+function seenKeys(all) {
+  const raw = existsSync(FEEDBACK_SEEN) ? readFileSync(FEEDBACK_SEEN, 'utf8') : '';
+  return new Set(raw.startsWith('[') ? JSON.parse(raw) : all.slice(0, Number(raw) || 0).map(feedbackKey));
 }
-export function markFeedbackSeen(n) { mkdirSync(ROOT, { recursive: true }); writeFileSync(FEEDBACK_SEEN, String(n)); }
+export function unseenFeedback() {
+  const all = readFeedback(), seen = seenKeys(all);
+  return { all, fresh: all.filter(f => !seen.has(feedbackKey(f))) };
+}
+// 준 의견만 읽음(seen=false 면 안 읽음)으로 바꾸고, 이번에 바뀐 것을 돌려준다
+export function markFeedbackSeen(rows, seen = true) {
+  return withFileLock(() => {
+    const all = readFeedback(), keys = seenKeys(all), changed = rows.filter(f => keys.has(feedbackKey(f)) !== seen);
+    for (const f of changed) keys[seen ? 'add' : 'delete'](feedbackKey(f));
+    const gap = all.findIndex(f => !keys.has(feedbackKey(f))), n = gap < 0 ? all.length : gap;
+    writeFileSync(FEEDBACK_SEEN, all.slice(n).some(f => keys.has(feedbackKey(f))) ? JSON.stringify([...keys]) : String(n));
+    return changed;
+  });
+}
 export function loadConfig() { try { return JSON.parse(readFileSync(CONFIG_FILE, 'utf8')); } catch { return {}; } }
 export function saveConfig(c) { mkdirSync(ROOT, { recursive: true }); writeFileSync(CONFIG_FILE, JSON.stringify(c, null, 2)); }
 

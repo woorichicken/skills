@@ -2,7 +2,7 @@
 // 실행: node --test tools/authq.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -84,6 +84,16 @@ test('국민생각함 로그인 상태 — 단추는 숨어도 문서에 로그�
 test('신호 하나만 맞으면 완료가 아니다', () => {
   const snap = { url: 'https://modu.go.kr/x', body: '', vis: { 로그아웃: 0, 로그인: 1 }, inputs: [] }; // 카카오 화면만 벗어남
   assert.equal(detect(snap, { type: 'qr-kakao' }).verdict, 'waiting');
+});
+
+test('레인 알림은 에이전트가 있을 때만 친다 — 꺼진 세션의 셸이 글 속 백틱 명령을 실행하지 않게', async () => {
+  const { mkdirSync, chmodSync } = await import('node:fs');
+  const dir = mkdtempSync(join(tmpdir(), 'authq-tell-')); const bin = join(dir, 'bin'); const log = join(dir, 'calls');
+  mkdirSync(bin); writeFileSync(join(bin, 'clim'), `#!/bin/sh\nprintf '%s|' "$@" >> ${log}\n`); chmodSync(join(bin, 'clim'), 0o755);
+  const { AUTHQ_SEND_CMD: _drop, ...rest } = process.env;
+  spawnSync(process.execPath, ['--input-type=module', '-e', `import { tellLane } from ${JSON.stringify(new URL('./authq-lib.mjs', import.meta.url).href)}; tellLane('lane-1', '[authq] A01 글');`],
+    { env: { ...rest, AUTHQ_DRY: '0', AUTHQ_DIR: dir, PATH: `${bin}:/bin:/usr/bin` } });
+  assert.equal(readFileSync(log, 'utf8'), 'send|--agent-only|lane-1|[authq] A01 글|');
 });
 
 // ---------- 큐 흐름(가짜 Aside · clim 안 부름) ----------
@@ -387,4 +397,208 @@ test('레인 넘기기 — set --lane 은 상태를 그대로 두고 레인만 �
   const w = s2.watch([{ id: 'A01', targetId: 'ABCDEF1234', url: 'https://modu.go.kr/main', title: 'x', snap: { body: '25:14연장하기 로그아웃', vis: { 로그아웃: 1, 로그인: 0, 마이페이지: 1 }, inputs: [] } }]);
   assert.match(w.stdout, /DRY send dddd4444: \[authq\] A01/);
   assert.doesNotMatch(w.stdout, /DRY send aaaa1111/);
+});
+
+// ---------- clim 의 종료 코드 — 「안 들어감」 · 「모름」 · 「들어감」을 가른다 ----------
+// 글은 clim 이 실제로 쓰는 문장이다. 3 · 4 · 14 는 글을 넣기 전 거절과 넣은 뒤 판정이 같은 코드를 쓴다.
+function climSandbox() {
+  const s = sandbox(), clim = join(s.dir, 'clim-stub.mjs'), reply = join(s.dir, 'reply.json'), calls = join(s.dir, 'calls.jsonl');
+  writeFileSync(clim, `import { readFileSync, appendFileSync } from 'node:fs'; import { spawnSync } from 'node:child_process';
+const args = process.argv.slice(2), r = JSON.parse(readFileSync(${JSON.stringify(reply)}, 'utf8'));
+if (r.meanwhile && !process.env.NESTED) for (const a of r.meanwhile) spawnSync('node', a, { env: { ...process.env, NESTED: '1' } });
+const [code, err] = process.env.NESTED ? [0, ''] : (args.includes('--session') && r.withSession) || r[args[0]] || [0, ''];
+appendFileSync(${JSON.stringify(calls)}, JSON.stringify({ args, code }) + '\\n');
+if (err) process.stderr.write(err + '\\n');
+process.exit(code);`);
+  const env = { ...process.env, AUTHQ_DIR: s.dir, AUTHQ_DRY: '', AUTHQ_FAKE_SNAPS: join(s.dir, 'snaps.json'), AUTHQ_SEND_CMD: `node ${clim} send`, AUTHQ_INBOX_CMD: `node ${clim} inbox login` };
+  const cli = (replies, ...a) => { writeFileSync(reply, JSON.stringify(replies)); return spawnSync('node', [join(TOOLS, 'authq.mjs'), ...a], { encoding: 'utf8', env }); };
+  const watch = (replies, { times = 1, snaps = [], ...more } = {}) => {
+    writeFileSync(reply, JSON.stringify(replies)); writeFileSync(env.AUTHQ_FAKE_SNAPS, JSON.stringify(snaps));
+    const r = spawnSync('node', ['--input-type=module', '-e', `const { cycle } = await import(${JSON.stringify(join(TOOLS, 'authq-watch.mjs'))}); for (let i = 0; i < ${times}; i++) cycle(new Date(2026, 11, 23, 12));`], { encoding: 'utf8', env: { ...env, ...more } });
+    assert.equal(r.status, 0, r.stderr);
+  };
+  const read = f => existsSync(f) ? readFileSync(f, 'utf8') : '';
+  return { ...s, cli, watch, calls: cmd => read(calls).trim().split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(c => c.args[0] === cmd), log: () => read(join(s.dir, 'runs', 'authq-watch.log')) };
+}
+const count = (text, part) => text.split(part).length - 1;
+const done = (text, line) => text.split('\n').filter(l => l.slice(9).startsWith(line)).length; // 「09:00:00 」 뒤가 바로 그 글인 줄 = 됐다는 기록
+
+for (const [code, err] of [
+  [2, '세션 접두사 "h" 가 2개에 걸립니다. 더 길게 쓰세요.'],
+  [3, '질문이 떠 있습니다: The screen shows a question'],
+  [3, '질문이 떠 있습니다. 화면을 읽고 키로 답하세요'],
+  [4, '세션을 찾지 못했습니다: hhhh8888'],
+  [12, '에이전트 입력칸이 아직 없어 보내지 않았다'],
+  [14, '입력창에 다른 글이 있다 — 보내지 않았습니다'],
+]) test(`의견 — 안 들어간 것이 확실한 clim 종료 ${code}(${err.slice(0, 16)})면 읽음으로 적지 않고 다음 회차에 한 번 전달`, () => {
+  const s = climSandbox();
+  s.q('feedback', '이 건은 하지 마세요'); s.q('config', 'feedback-to', 'hhhh8888');
+  s.watch({ send: [code, err] }, { times: 3 });
+  assert.match(s.q('feedback', '--peek').stdout, /이 건은 하지 마세요/);
+  assert.equal(count(s.log(), `종료 ${code}`), 1, s.log());
+  assert.equal(done(s.log(), '알림 → hhhh8888'), 0);
+  s.watch({ send: [0, ''] }, { times: 2 });
+  assert.deepEqual(s.calls('send').map(c => c.code), [code, code, code, 0]);
+  assert.match(s.q('feedback', '--peek').stdout, /새 의견 없음/);
+  assert.equal(done(s.log(), '알림 → hhhh8888'), 1);
+});
+
+for (const [code, err] of [
+  [1, '실패: 모르는 오류'],
+  [3, '질문 대기 중이라 Enter를 보내지 않았습니다.'],
+  [4, '글은 들어갔고 제출은 확인하지 못했습니다(확인 중 세션이 풀림).'],
+  [5, 'API 에 연결하지 못했습니다: http://127.0.0.1:1'],
+  [6, '경고: 보낸 글의 앞부분(24자)이 화면에 보이지 않습니다'],
+  [8, '제출 미확인(종료 8). 본문을 다시 보내지 말 것'],
+  [14, '입력창에 다른 글이 함께 있다 — 자동 제출을 중단했습니다(종료 14).'],
+]) test(`의견 — 들어갔는지 모르는 clim 종료 ${code}(${err.slice(0, 16)})는 다시 보내지 않고 로그에 남긴다`, () => {
+  const s = climSandbox();
+  s.q('feedback', '이 건은 하지 마세요'); s.q('config', 'feedback-to', 'hhhh8888');
+  s.watch({ send: [code, err] }, { times: 2 });
+  assert.equal(s.calls('send').length, 1);
+  assert.equal(count(s.log(), `종료 ${code}`), 1, s.log());
+  assert.equal(done(s.log(), '알림 → hhhh8888'), 0);
+});
+
+test('의견 — 알림 명령이 없으면(ENOENT) 읽음으로 적지 않는다', () => {
+  const s = climSandbox();
+  s.q('feedback', '이 건은 하지 마세요'); s.q('config', 'feedback-to', 'hhhh8888');
+  s.watch({}, { AUTHQ_SEND_CMD: join(s.dir, 'none') + ' send' });
+  assert.match(s.q('feedback', '--peek').stdout, /이 건은 하지 마세요/); assert.match(s.log(), /ENOENT/);
+});
+
+function waitingOtp() {
+  const s = climSandbox();
+  s.q('add', '--service', '시험 가입', '--type', 'recaptcha-start', '--human', '로그인', '--lane', 'aaaa1111', '--otp', '--ready');
+  s.q('set', 'A01', '--state', 'waiting_human');
+  rmSync(join(s.dir, 'calls.jsonl'), { force: true });
+  return s;
+}
+
+test('사람 알림 — 안 올라갔으면 알린 것으로 적지 않고 다음 회차에 다시, 레인에는 올라간 뒤 한 번만', () => {
+  const s = waitingOtp();
+  s.watch({ inbox: [5, 'AI Control API 가 꺼져 있습니다'] }, { times: 3 });
+  assert.equal(s.json().items[0].notifiedAt, undefined);
+  assert.deepEqual([s.calls('inbox').length, s.calls('send').length, count(s.log(), '종료 5'), done(s.log(), '사람 inbox:')], [3, 0, 1, 0], s.log());
+  s.watch({ inbox: [0, ''] }, { times: 2 });
+  assert.ok(s.json().items[0].notifiedAt); assert.equal(s.json().items[0].urgentNotified, undefined);
+  assert.deepEqual([s.calls('inbox').length, s.calls('send').length, done(s.log(), '사람 inbox:')], [4, 1, 1]);
+});
+
+test('사람 알림 — clim 이 부른 세션을 몰라 2 로 끝나면 그 줄의 레인 이름으로 올린다', () => {
+  const s = waitingOtp();
+  s.watch({ inbox: [2, '어느 세션의 요청인지 모릅니다.'], withSession: [0, ''] }, { times: 2 });
+  assert.deepEqual(s.calls('inbox').map(c => c.args.slice(3)), [[], ['--session', 'aaaa1111']]);
+  assert.ok(s.json().items[0].notifiedAt);
+});
+
+// ---------- 레인 알림 — 안 들어간 것이 확실하면 감시기가 다음 회차에 한 번 더 ----------
+const TYPING = [14, '입력창에 다른 글이 있다 — 보내지 않았습니다'], BOOTING = [12, '에이전트 입력칸이 아직 없어 보내지 않았다'];
+const DONE_SNAP = [{ id: 'A01', targetId: 'ABCDEF1234', url: 'https://example.com/main', title: 'x', snap: { body: '25:14연장하기 로그아웃', vis: { 로그아웃: 1, 로그인: 0, 마이페이지: 1 }, inputs: [] } }];
+function laneRow(type = 'qr-kakao') {
+  const s = climSandbox();
+  s.q('add', '--service', '시험', '--type', type, '--human', '인증', '--lane', 'aaaa1111', '--tab', 'ABCDEF1234', '--deadline', '2099-01-01', '--no-parent-check', '--ready');
+  s.sent = part => s.calls('send').filter(c => c.args[2].includes(part)).map(c => c.code);
+  return s;
+}
+
+test('레인 알림 — 인증 확인이 안 들어가면 다음 회차에 한 번 더 · 들어간 뒤에는 안 보냄', () => {
+  const s = laneRow();
+  s.watch({ send: TYPING }, { times: 3, snaps: DONE_SNAP });
+  assert.equal(s.json().items[0].state, 'verified');
+  assert.deepEqual(s.sent('인증 확인'), [14, 14, 14]); assert.equal(count(s.log(), '종료 14'), 1, s.log());
+  s.q('comment', 'A01', '메모');                                                 // 같은 상태의 기록이 더 붙어도 잊지 않는다
+  s.watch({}, { times: 2 });
+  assert.deepEqual(s.sent('인증 확인'), [14, 14, 14, 0]);
+});
+
+test('레인 알림 — 들어갔는지 모르면 다시 보내지 않는다', () => {
+  const s = laneRow();
+  s.watch({ send: [8, '제출 미확인(종료 8)'] }, { times: 2, snaps: DONE_SNAP });
+  s.watch({}, { times: 2 });
+  assert.deepEqual(s.sent('인증 확인'), [8]);
+});
+
+test('레인 알림 — 그사이 줄이 다음 단계로 갔으면 옛 글은 버린다', () => {
+  const s = laneRow();
+  s.watch({ send: BOOTING }, { snaps: DONE_SNAP });
+  s.q('ack', 'A01');
+  s.watch({}, { times: 2 });
+  assert.deepEqual(s.sent('인증 확인'), [12]);
+});
+
+test('go · finish · 레인 넘김 — 안 들어가면 그렇게 말하고 감시기가 새 레인까지 한 번 보낸다(줄은 이미 바뀌어 종료 0)', () => {
+  for (const [type, part, ...cmd] of [['pass-nice', '사람이 지금 한다고 함', 'go', 'A01'], ['qr-kakao', '사람이 끝냄', 'finish', 'A01'], ['qr-kakao', '이어받음', 'set', 'A01', '--lane', 'bbbb2222', '--tell']]) {
+    const s = laneRow(type), r = s.cli({ send: TYPING }, ...cmd);
+    assert.equal(r.status, 0); assert.match(r.stdout, /아직 안 들어감\(종료 14\)/, cmd[0]);
+    s.watch({}, { times: 2 });
+    assert.deepEqual(s.sent(part), [14, 0], cmd[0]);
+    assert.equal(s.calls('send').at(-1).args[1], cmd[0] === 'set' ? 'bbbb2222' : 'aaaa1111');
+    assert.match(s.cli({ send: [8, '제출 미확인'] }, ...(cmd[0] === 'set' ? ['set', 'A01', '--lane', 'cccc3333', '--tell'] : cmd)).stdout, /확인 못 함\(종료 8\)/);
+    s.watch({}); assert.equal(s.sent(part).length, 3, cmd[0]);
+  }
+});
+
+// ---------- 의견 읽음 — 「몇 개까지」가 아니라 실제로 보낸 그 의견들만 ----------
+const sentOpinions = s => s.calls('send').filter(c => c.code === 0).flatMap(c => c.args[2].match(/의견-\d+/g));
+const nth = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => `의견-${from + i}`);
+
+test('의견 — 거절된 사이 쌓여 10건이 넘어도 하나도 빠지지 않고 한 번씩 간다', () => {
+  const s = climSandbox();
+  s.q('config', 'feedback-to', 'hhhh8888'); s.q('feedback', '의견-1');
+  s.watch({ send: TYPING });
+  for (const t of nth(2, 12)) s.q('feedback', t);
+  s.watch({}); assert.deepEqual(sentOpinions(s), nth(1, 10)); assert.match(s.q('feedback', '--peek').stdout, /의견-11/);
+  s.watch({}, { times: 2 }); assert.deepEqual(sentOpinions(s), nth(1, 12));
+});
+
+test('의견 — 거절되는 사이 다른 실행이 보낸 새 의견은 안 읽음으로 되돌리지 않는다', () => {
+  const s = climSandbox();
+  s.q('config', 'feedback-to', 'hhhh8888'); s.q('feedback', '의견-1');
+  s.watch({ send: TYPING, meanwhile: [[join(TOOLS, 'authq.mjs'), 'feedback', '의견-2'], [join(TOOLS, 'authq-watch.mjs'), '--once']] });
+  assert.deepEqual(sentOpinions(s), ['의견-2']);
+  s.watch({}, { times: 2 }); assert.deepEqual(sentOpinions(s), ['의견-2', '의견-1']);
+  assert.equal(readFileSync(join(s.dir, 'feedback.seen'), 'utf8'), '2');         // 빈틈이 없어지면 다시 개수 — 옛 코드로 도는 감시기도 읽는다
+});
+
+test('의견 — 옛 읽음 형식(개수)을 읽어 이미 본 의견을 다시 보내지 않는다', () => {
+  const s = climSandbox();
+  s.q('config', 'feedback-to', 'hhhh8888'); for (const t of nth(1, 3)) s.q('feedback', t);
+  writeFileSync(join(s.dir, 'feedback.seen'), '2');
+  s.watch({}, { times: 2 }); assert.deepEqual(sentOpinions(s), ['의견-3']);
+});
+
+test('레인 알림 — 거절된 go · finish 를 사람이 다시 쳐서 들어갔거나 모르면 감시기가 또 보내지 않는다', () => {
+  for (const [type, part, cmd] of [['pass-nice', '사람이 지금 한다고 함', 'go'], ['qr-kakao', '사람이 끝냄', 'finish']]) for (const again of [[0, ''], [8, '제출 미확인']]) {
+    const s = laneRow(type);
+    s.cli({ send: TYPING }, cmd, 'A01'); s.cli({ send: again }, cmd, 'A01');
+    s.watch({}, { times: 2 });
+    assert.deepEqual(s.sent(part), [14, again[0]], cmd);
+  }
+});
+
+test('레인 알림 — 앞 레인에 보내는 사이 끝난 줄의 옛 「시작」은 보내지 않는다', () => {
+  const s = laneRow('pass-nice');
+  s.q('add', '--service', '둘째', '--type', 'pass-nice', '--human', '인증', '--lane', 'bbbb2222', '--deadline', '2099-01-01', '--no-parent-check');
+  s.cli({ send: TYPING }, 'go', 'A01'); s.cli({ send: TYPING }, 'go', 'A02');
+  s.watch({ meanwhile: [[join(TOOLS, 'authq.mjs'), 'finish', 'A02']] });
+  assert.deepEqual(s.calls('send').filter(c => c.code === 0 && c.args[1] === 'bbbb2222').map(c => /끝냄/.test(c.args[2])), [true]);
+  assert.deepEqual(s.sent('A01 사람이 지금'), [14, 0]);
+});
+
+test('사람 알림 — 올리는 사이 끝난 줄의 문자 인증 「시작」은 레인에 보내지 않는다', () => {
+  const s = waitingOtp();
+  s.watch({ meanwhile: [[join(TOOLS, 'authq.mjs'), 'finish', 'A01']] });
+  assert.equal(s.calls('send').filter(c => /시작 —/.test(c.args[2])).length, 0);
+});
+
+test('알림 하나가 오류를 내도 뒤의 의견은 가고 감시기는 멈추지 않는다', () => {
+  const s = laneRow('pass-nice');
+  s.q('config', 'feedback-to', 'hhhh8888'); s.q('feedback', '의견-1');
+  s.q('add', '--service', '둘째', '--type', 'pass-nice', '--human', '인증', '--lane', 'bbbb2222', '--deadline', '2099-01-01', '--no-parent-check');
+  s.cli({ send: TYPING }, 'go', 'A01'); s.cli({ send: TYPING }, 'go', 'A02');
+  const dropA02 = `const fs = require('fs'), f = ${JSON.stringify(join(s.dir, 'queue', 'queue.json'))}, q = JSON.parse(fs.readFileSync(f)); q.items = q.items.filter(i => i.id !== 'A02'); fs.writeFileSync(f, JSON.stringify(q))`;
+  s.watch({ meanwhile: [['-e', dropA02]] });
+  assert.equal(s.sent('A02').length, 1);                                   // 처음 거절된 go 하나뿐 — 줄이 사라져 다시 보내지 않는다
+  assert.equal(s.sent('의견-1').at(-1), 0);
 });

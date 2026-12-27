@@ -87,6 +87,8 @@ else {
   // ② 이름 → 다음
   if (await vis('input[name=userName]') && !(await vis('input[name=myNum1]'))) {
     await page.locator('input[name=userName]').fill(V.name);
+    // 「다음」은 키 입력이 있어야 나온다 — fill 만으로는 #btnSubmit 이 숨은 채였다(2026-12-22 실측)
+    if (!(await vis('#btnSubmit'))) { await page.locator('input[name=userName]').press('End'); await sl(800); }
     if (await vis('#btnSubmit')) { await page.locator('#btnSubmit').click(); await sl(2200); steps.push('name'); }
   }
   // ③ 생년 6자리 · 성별 첫 자리 · 휴대폰 번호 — 사람처럼 한 글자씩(칸이 입력 이벤트로만 반응한다)

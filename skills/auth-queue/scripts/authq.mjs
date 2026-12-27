@@ -25,7 +25,7 @@
 // 유형: qr-kakao · login-pw · recaptcha-start · captcha-next · pass-nice · captcha-submit · (그 밖 이름 = doneText 로만 판정)
 // CAPTCHA·보안문자는 사람이 넣는다 — 이 도구와 감시기는 읽기만 하고 그 칸을 건드리지 않는다.
 import { spawnSync } from 'node:child_process';
-import { updateQueue, loadQueue, nextId, setState, nowIso, hhmm, STATES, OPEN_STATES, QUEUE_FILE, CLI, tellLane, addFeedback, unseenFeedback, markFeedbackSeen, loadConfig, saveConfig } from './authq-lib.mjs';
+import { updateQueue, loadQueue, nextId, setState, nowIso, hhmm, STATES, OPEN_STATES, QUEUE_FILE, CLI, tellRow, addFeedback, unseenFeedback, markFeedbackSeen, loadConfig, saveConfig } from './authq-lib.mjs';
 import { TYPE_NAMES } from './authq-detect.mjs';
 
 const [cmd, ...rest] = process.argv.slice(2);
@@ -33,6 +33,7 @@ const flag = n => rest.includes('--' + n);
 const opt = n => { const i = rest.indexOf('--' + n); return i >= 0 && rest[i + 1] && !rest[i + 1].startsWith('--') ? rest[i + 1] : undefined; };
 const arg0 = rest[0] && !rest[0].startsWith('--') ? rest[0] : undefined;
 const die = (msg, code = 64) => { console.error(msg); process.exit(code); };
+const told = r => r.ok ? '레인에 알림' : r.notSent ? `레인에 아직 안 들어감(${r.why}) — 감시기가 다시 보냄` : `레인에 갔는지 확인 못 함(${r.why})`;
 const who = process.env.AUTHQ_WHO || opt('by') || 'lane';
 
 function find(q, id) { const it = q.items.find(x => x.id === id); if (!it) die('큐에 없는 id: ' + id, 2); return it; }
@@ -112,22 +113,22 @@ switch (cmd) {
   case 'go': {
     // 사람이 「지금 한다」 — PASS·문자 인증처럼 몇 분 안에 꺼지는 인증은 이때 레인이 창을 열고 ready 한다
     const id = arg0 || die('go <id>');
-    let lane = '';
-    updateQueue(q => { const it = find(q, id); lane = it.lane; it.goAt = nowIso(); it.note = '사람이 지금 한다고 함 — 창을 열고 ready'; if (it.state !== 'preparing') it.note += `(지금 상태 ${STATES[it.state]})`; setState(it, it.state, it.note, who); });
+    let row;
+    updateQueue(q => { const it = row = find(q, id); it.goAt = nowIso(); it.note = '사람이 지금 한다고 함 — 창을 열고 ready'; if (it.state !== 'preparing') it.note += `(지금 상태 ${STATES[it.state]})`; setState(it, it.state, it.note, who); });
     const auto = !!loadConfig().profile && loadConfig().autoFill !== false;
-    if (auto) { tellLane(lane, `[authq] ${id} 사람이 「시작」함 — 자동 채움이 켜져 있다: 인증 창(NICE)만 열면(또는 줄에 --open-cmd 가 있으면 감시기가 연다) 감시기가 찾아 보안문자 앞까지 채우고 「준비됨」으로 올린다. 실패하면 runs/autofill.log 에 남고 3번째에 알린다`); console.log(id + ' 레인에 알림(자동 채움 켜짐): ' + lane); break; }
-    tellLane(lane, `[authq] ${id} 사람이 지금 한다고 함 — 창을 지금 열고(PASS·문자 인증은 몇 분 안에 꺼짐) NICE 창이 뜨면 \`${CLI} fill ${id} --profile <신청서 정보> --ready\`(보안문자 앞까지 채움) — 아니면 직접 채우고 \`${CLI} ready ${id}\` 하세요`);
-    console.log(id + ' 레인에 알림: ' + lane);
+    if (auto) { const r = tellRow(row, `[authq] ${id} 사람이 「시작」함 — 자동 채움이 켜져 있다: 인증 창(NICE)만 열면(또는 줄에 --open-cmd 가 있으면 감시기가 연다) 감시기가 찾아 보안문자 앞까지 채우고 「준비됨」으로 올린다. 실패하면 runs/autofill.log 에 남고 3번째에 알린다`); console.log(`${id} ${told(r)}(자동 채움 켜짐): ${row.lane}`); break; }
+    const r = tellRow(row, `[authq] ${id} 사람이 지금 한다고 함 — 창을 지금 열고(PASS·문자 인증은 몇 분 안에 꺼짐) NICE 창이 뜨면 \`${CLI} fill ${id} --profile <신청서 정보> --ready\`(보안문자 앞까지 채움) — 아니면 직접 채우고 \`${CLI} ready ${id}\` 하세요`);
+    console.log(`${id} ${told(r)}: ${row.lane}`);
     break;
   }
   case 'feedback': {
     const text = rest.filter((a, i) => !a.startsWith('--') && !(i > 0 && ['--id'].includes(rest[i - 1]))).join(' ').trim();
     if (text) { const n = addFeedback({ text, id: opt('id') || '', from: process.env.AUTHQ_WHO || opt('by') || 'cli' }); console.log(`의견 ${n}번째로 남김`); break; }
-    const { all, fresh, total } = unseenFeedback();
+    const { all, fresh } = unseenFeedback();
     const show = flag('all') ? all : fresh;
     show.forEach(f => console.log(`${(f.at || '').slice(11, 16)} ${f.id ? '[' + f.id + '] ' : ''}${f.text}  (${f.from})`));
     if (!show.length) console.log(flag('all') ? '의견 없음' : '새 의견 없음');
-    if (!flag('peek') && !flag('all')) markFeedbackSeen(total);
+    if (!flag('peek') && !flag('all')) markFeedbackSeen(fresh);
     break;
   }
   case 'config': {
@@ -145,15 +146,15 @@ switch (cmd) {
     // 코멘트는 이 건의 메모(humanComment)로만 남고 의견(feedback)과는 별개다. 큐 정본은 이 명령만 쓴다.
     const id = arg0 || die('finish <id> ["<코멘트>"]');
     const given = rest.filter((a, i) => i > 0 && !a.startsWith('--')).join(' ').trim().slice(0, 500);
-    let lane = '', service = '', comment = '';
+    let row, comment = '';
     updateQueue(q => {
-      const it = find(q, id); lane = it.lane; service = it.service;
+      const it = row = find(q, id);
       if (given) it.humanComment = given; comment = it.humanComment || '';
       it.finishedBy = 'human'; it.note = '사람이 끝냄' + (comment ? ': ' + comment : '');
       setState(it, 'returned', it.note, 'human');
     });
-    tellLane(lane, `[authq] ${id} ${service} 사람이 끝냄${comment ? ' — 「' + comment.slice(0, 200) + '」' : ''} — 더 기다리지 않아도 됨(\`authq wait\` 종료 8). 인증이 실제로 됐는지는 이어서 하는 일에서 확인`);
-    console.log(id + ' 끝냄(레인에 알림)');
+    const r = tellRow(row, `[authq] ${id} ${row.service} 사람이 끝냄${comment ? ' — 「' + comment.slice(0, 200) + '」' : ''} — 더 기다리지 않아도 됨(\`authq wait\` 종료 8). 인증이 실제로 됐는지는 이어서 하는 일에서 확인`);
+    console.log(`${id} 끝냄(${told(r)})`);
     break;
   }
   case 'comment': {
@@ -193,13 +194,13 @@ switch (cmd) {
     if (st === undefined && lane === undefined) die('set 은 --state 나 --lane 중 하나가 필요');
     if (st !== undefined && !STATES[st]) die('상태는 ' + Object.keys(STATES).join(' · '));
     if (flag('lane') && !/^[A-Za-z0-9_-]{4,64}$/.test(lane ?? '')) die('--lane 은 세션 id(예: lane-b)');
-    let fromLane = null;
-    updateQueue(q => { const it = find(q, id);
+    let fromLane = null, row;
+    updateQueue(q => { const it = row = find(q, id);
       if (lane !== undefined && lane !== it.lane) { fromLane = it.lane; it.lane = lane; it.updatedAt = nowIso(); (it.history ||= []).push({ at: it.updatedAt, state: it.state, note: `레인 바꿈 ${fromLane} → ${lane}`, by: who }); }
       if (st === undefined) { if (opt('note') !== undefined) it.note = opt('note'); return; }
       if (opt('tab')) it.tab.targetId = opt('tab'); if (opt('parent')) it.parent = { targetId: opt('parent'), baselinePath: '' }; if (opt('open-cmd') !== undefined) it.openCmd = opt('open-cmd'); if (opt('retry-auto') !== undefined || flag('retry-auto')) { it.autoTries = 0; delete it.autoOff; delete it.autoNote; delete it.autoDone; } for (const k of ['done-text', 'expire-text']) if (opt(k) !== undefined) it[k === 'done-text' ? 'doneText' : 'expireText'] = opt(k); if (opt('note') !== undefined) it.note = opt('note'); setState(it, st, opt('note'), who); });
     if (lane !== undefined) console.log(id + (fromLane ? ` 레인 ${fromLane} → ${lane}` : ` 레인 그대로(${lane})`));
-    if (fromLane && flag('tell')) tellLane(lane, `[authq] ${id} 를 이 세션이 이어받음(전 레인 ${fromLane}) — authq status ${id} · authq wait ${id}`);
+    if (fromLane && flag('tell')) console.log(`${id} ` + told(tellRow(row, `[authq] ${id} 를 이 세션이 이어받음(전 레인 ${fromLane}) — authq status ${id} · authq wait ${id}`)));
     if (st !== undefined) console.log(id + ' → ' + STATES[st]);
     break;
   }

@@ -17,7 +17,7 @@ import { writeFileSync, readFileSync, appendFileSync, mkdirSync, unlinkSync, exi
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, CLI, tellLane, SEND_CMD, INBOX_CMD, runNotify, unseenFeedback, markFeedbackSeen, loadConfig, loadQueue, updateQueue, setState, nowIso, hoursLeft, humanNow, MAX_REFRESH } from './authq-lib.mjs';
+import { ROOT, CLI, tellRow, SEND_CMD, INBOX_CMD, runNotify, unseenFeedback, markFeedbackSeen, loadConfig, loadQueue, updateQueue, setState, nowIso, hoursLeft, humanNow, MAX_REFRESH } from './authq-lib.mjs';
 import { detect, pathOf } from './authq-detect.mjs';
 
 const args = process.argv.slice(2);
@@ -38,15 +38,28 @@ const log = s => appendFileSync(LOG, `${stamp()} ${s}\n`);
 // 화면 글을 파일·로그에 남길 때 개인 정보 가림 — 전화·6자리↑ 숫자·이메일
 export const mask = s => String(s || '').replace(/01[016789][-\s]?\d{3,4}[-\s]?\d{4}/g, '<tel>').replace(/\d{6,}/g, m => `<num${m.length}>`).replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '<email>');
 
-function tell(lane, msg) {
-  log(`알림 → ${lane}: ${msg}`);
-  if (DRY) { console.log(`DRY send ${lane}: ${msg}`); return; }
-  runNotify(SEND_CMD, lane, msg);
+// 회차마다 다시 해 보는 알림이 계속 안 되면 같은 줄을 한 번만 남긴다(됐으면 잊는다)
+const failing = new Map();
+function logNotify(r, target, msg, retried) {
+  const line = `${target} ${msg}`;
+  if (r.ok) { failing.delete(line); log(line); return; }
+  if (retried && failing.get(line) === r.why) return;
+  if (retried) failing.set(line, r.why);
+  log(`⚠ ${r.notSent ? '안 들어감' : '확인 못 함'}(${r.why})${retried ? '' : ' · 다시 안 보냄'} ${line}`);
 }
-function inbox(msg) {
-  log(`사람 inbox: ${msg}`);
-  if (DRY) { console.log(`DRY inbox: ${msg}`); return; }
-  runNotify(INBOX_CMD, msg);
+function tell(lane, msg) {
+  if (DRY) console.log(`DRY send ${lane}: ${msg}`);
+  const r = DRY ? { ok: true } : runNotify(SEND_CMD, lane, msg);
+  logNotify(r, `알림 → ${lane}:`, msg, r.notSent);
+  return r;
+}
+function inbox(msg, lane) {
+  if (DRY) console.log(`DRY inbox: ${msg}`);
+  let r = DRY ? { ok: true } : runNotify(INBOX_CMD, msg);
+  // 2 = 부른 세션을 모른다(Codex 공용 서버의 셸에서 띄운 감시기) — 그 줄을 맡은 레인 이름으로 올린다
+  if (r.status === 2) r = runNotify(INBOX_CMD, msg, '--session', lane);
+  logNotify(r, '사람 inbox:', msg, true);
+  return r.ok;
 }
 
 // 탭 찾기 — targetId 로만 잇는다(앞 8자 이상 일치). 주소·도메인으로 대신 찾지 않는다:
@@ -174,29 +187,29 @@ export function cycle(now = new Date()) {
         if (res.verdict === 'verified') {
           const f = evidence(it, evRow, res);
           setState(it, 'verified', '신호 ' + res.done.join(' + '), 'watch'); it.note = '';
-          notes.push(() => tell(it.lane, `[authq] ${it.id} ${it.service} 인증 확인 · 탭 ${(evRow.targetId || '').slice(0, 8)} · 신호 ${res.done.join(' + ')} · 증거 ${f} — 이어서 진행하고 받으면 \`${CLI} ack ${it.id}\``));
+          notes.push(() => tellRow(it, `[authq] ${it.id} ${it.service} 인증 확인 · 탭 ${(evRow.targetId || '').slice(0, 8)} · 신호 ${res.done.join(' + ')} · 증거 ${f} — 이어서 진행하고 받으면 \`${CLI} ack ${it.id}\``, tell));
         } else if (res.verdict === 'suspected' && !row.gone && res.reason) {
           // 한 화면에서 완료와 만료 신호가 같이 뜸 — 레인/사람이 사이트에서 확인
           setState(it, 'suspected', res.reason, 'watch'); it.note = `완료 의심 — ${res.reason}`;
-          notes.push(() => tell(it.lane, `[authq] ${it.id} ${it.service} 완료 의심 — ${res.reason}. 사이트에서 실제로 됐는지 직접 확인하고 됐으면 \`${CLI} ack ${it.id}\`, 아니면 \`${CLI} reopen ${it.id}\`(다시 하기 전에 꼭 확인 — 중복 제출 위험)`));
+          notes.push(() => tellRow(it, `[authq] ${it.id} ${it.service} 완료 의심 — ${res.reason}. 사이트에서 실제로 됐는지 직접 확인하고 됐으면 \`${CLI} ack ${it.id}\`, 아니면 \`${CLI} reopen ${it.id}\`(다시 하기 전에 꼭 확인 — 중복 제출 위험)`, tell));
         } else if (res.verdict === 'suspected') {
           setState(it, 'suspected', `인증 창이 닫힘 — ${res.reason}`, 'watch'); it.note = `완료 의심 — 인증 창이 닫혔다(${res.reason})`;
-          notes.push(() => tell(it.lane, `[authq] ${it.id} ${it.service} 완료 의심 — 인증 창이 닫혔는데 ${res.reason}. NICE·KMC 창은 성공하면 스스로 닫힌다 — 사이트에서 가입·접수가 됐는지 직접 확인하고 됐으면 \`${CLI} ack ${it.id}\`, 아니면 \`${CLI} reopen ${it.id}\`(다시 채우기 전에 꼭 확인 — 중복 제출 위험)`));
+          notes.push(() => tellRow(it, `[authq] ${it.id} ${it.service} 완료 의심 — 인증 창이 닫혔는데 ${res.reason}. NICE·KMC 창은 성공하면 스스로 닫힌다 — 사이트에서 가입·접수가 됐는지 직접 확인하고 됐으면 \`${CLI} ack ${it.id}\`, 아니면 \`${CLI} reopen ${it.id}\`(다시 채우기 전에 꼭 확인 — 중복 제출 위험)`, tell));
         } else if (res.verdict === 'gone' && (it.signals?.done?.length || it.lastDone?.length)) {
           const seen = (it.lastDone || it.signals.done).join(' + ');
           setState(it, 'suspected', `완료 신호(${seen}) 뒤 탭 닫힘`, 'watch'); it.note = `완료 의심 — 완료 신호(${seen}) 뒤 탭 닫힘`;
-          notes.push(() => tell(it.lane, `[authq] ${it.id} ${it.service} 완료 의심 — 완료 신호(${seen})를 본 뒤 탭이 닫혔다. 사이트에서 끝났는지 직접 확인하고 끝났으면 \`${CLI} ack ${it.id}\`, 아니면 \`${CLI} reopen ${it.id}\`. 다시 채우기 전에 꼭 확인(중복 제출 위험)`));
+          notes.push(() => tellRow(it, `[authq] ${it.id} ${it.service} 완료 의심 — 완료 신호(${seen})를 본 뒤 탭이 닫혔다. 사이트에서 끝났는지 직접 확인하고 끝났으면 \`${CLI} ack ${it.id}\`, 아니면 \`${CLI} reopen ${it.id}\`. 다시 채우기 전에 꼭 확인(중복 제출 위험)`, tell));
         } else if (res.verdict === 'broken' || res.verdict === 'gone') {
           const why = res.verdict === 'gone' ? '탭 없음' : res.broken.join(' · ');
           setState(it, 'preparing', '준비 깨짐: ' + why, 'watch'); it.note = '준비 깨짐: ' + why;
-          notes.push(() => tell(it.lane, `[authq] ${it.id} ${it.service} 준비 깨짐(${why}) — 사람에게서 내렸음. 다시 준비하고 \`${CLI} ready ${it.id}\``));
+          notes.push(() => tellRow(it, `[authq] ${it.id} ${it.service} 준비 깨짐(${why}) — 사람에게서 내렸음. 다시 준비하고 \`${CLI} ready ${it.id}\``, tell));
         } else if (res.verdict === 'expired' && it.state !== 'expired') {
           it.refreshCount = (it.refreshCount || 0) + 1;
           const give = it.refreshCount > MAX_REFRESH;
           const why = res.expired.join(' · ');
           setState(it, give ? 'abandoned' : 'expired', `만료(${why}) ${it.refreshCount}회${give ? ' — 포기 후보' : ''}`, 'watch');
           it.note = it.noRefresh ? `만료(${why}) · 새로고침 금지 — 원래 레인이 다시 채움` : `만료(${why})`;
-          notes.push(() => tell(it.lane, `[authq] ${it.id} ${it.service} ${give ? `새로고침 ${MAX_REFRESH}회 넘음 — 포기 후보, 운영자와 정할 것` : `만료(${why}) — 다시 준비하고 \`${CLI} ready ${it.id}\``}`));
+          notes.push(() => tellRow(it, `[authq] ${it.id} ${it.service} ${give ? `새로고침 ${MAX_REFRESH}회 넘음 — 포기 후보, 운영자와 정할 것` : `만료(${why}) — 다시 준비하고 \`${CLI} ready ${it.id}\``}`, tell));
         } else if (res.verdict === 'waiting' && it.state === 'expired') {
           setState(it, 'waiting_human', '만료 화면에서 돌아옴', 'watch'); it.note = '';
         }
@@ -204,41 +217,55 @@ export function cycle(now = new Date()) {
     });
   }
   // 읽을 탭이 없는 바퀴도 「감시가 살아 있다」는 표시를 남긴다 — 안 그러면 큐 화면의 「마지막 읽기」가 몇 시간 전에 멈춰 감시가 죽은 것처럼 보인다(11-30 20:0x)
-  if (!targets.length) updateQueue(q => { q.meta.lastRead = nowIso(); q.meta.lastReadFail = ''; q.meta.idle = true; });
-  else updateQueue(q => { q.meta.idle = false; });
-  // 사람 알림 — 지금 할 것만, 묶어서
   updateQueue(q => {
-    const { now: todo } = humanNow(q, now);
-    const h = now.getHours(), quiet = h >= 23 || h < 7;
-    const due = todo.filter(it => {
-      if (quiet && hoursLeft(it, now) > 6) return false;
-      const last = it.notifiedAt ? new Date(it.notifiedAt).getTime() : 0;
-      if (!last) return true;
-      if (now - last < RENOTIFY_MS) return false;
-      return hoursLeft(it, now) < 3 && !it.urgentNotified; // 마감 3시간 안은 한 번 더
-    });
-    if (due.length) {
-      due.forEach(it => {
-        if (it.otp && !it.notifiedAt) { const lane = it.lane, id = it.id, svc = it.service; notes.unshift(() => tell(lane, `[authq] ${id} 시작 — ${svc} 를 지금 사람에게 요청함(문자 인증번호가 곧 올 수 있음)`)); }
-        if (it.notifiedAt) it.urgentNotified = true; it.notifiedAt = now.toISOString();
-      });
-      const first = due.slice().sort((a, b) => hoursLeft(a, now) - hoursLeft(b, now))[0];
-      const msg = `인증 ${todo.length}건 — 가장 급한 것: ${first.service} 「${first.human}」(${first.deadline || '마감 없음'}) · 큐 화면 ${ROOT}/queue/queue.html · Aside 🔐 탭`;
-      notes.push(() => inbox(msg));
-    }
+    if (!targets.length) { q.meta.lastRead = nowIso(); q.meta.lastReadFail = ''; }
+    q.meta.idle = !targets.length;
   });
+  // 지난번에 안 들어간 레인 알림 — 보내기 직전에 꺼내 지우고 한 번 더 보낸다. 그사이 상태가 바뀌었으면 옛말이라 버린다
+  for (const { id, history } of loadQueue().items) if (history?.some(e => e.untold)) notes.push(() => {
+    const [it, msg] = updateQueue(q => {
+      const it = q.items.find(x => x.id === id), h = it.history, i = h.findLastIndex(e => e.untold), msg = h[i]?.untold;
+      h.forEach(e => { delete e.untold; });
+      return [it, h.slice(i).every(e => e.state === it.state) && msg];
+    });
+    if (msg) tellRow(it, msg, tell);
+  });
+  // 사람 알림 — 지금 할 것만, 묶어서. 올라간 뒤에만 알린 것으로 적는다(안 올라갔으면 다음 회차에 다시 — 앱은 안 읽은 같은 글을 하나로 둔다)
+  const { now: todo } = humanNow(loadQueue(), now);
+  const h = now.getHours(), quiet = h >= 23 || h < 7;
+  const due = todo.filter(it => {
+    if (quiet && hoursLeft(it, now) > 6) return false;
+    const last = it.notifiedAt ? new Date(it.notifiedAt).getTime() : 0;
+    if (!last) return true;
+    if (now - last < RENOTIFY_MS) return false;
+    return hoursLeft(it, now) < 3 && !it.urgentNotified; // 마감 3시간 안은 한 번 더
+  });
+  if (due.length) {
+    const first = due.slice().sort((a, b) => hoursLeft(a, now) - hoursLeft(b, now))[0];
+    const msg = `인증 ${todo.length}건 — 가장 급한 것: ${first.service} 「${first.human}」(${first.deadline || '마감 없음'}) · 큐 화면 ${ROOT}/queue/queue.html · Aside 🔐 탭`;
+    notes.push(() => {
+      if (!inbox(msg, first.lane)) return;
+      updateQueue(q => {
+        for (const it of q.items) {
+          if (it.state !== 'waiting_human' || !due.some(d => d.id === it.id)) continue;
+          if (it.notifiedAt) it.urgentNotified = true; it.notifiedAt = now.toISOString();
+        }
+      });
+      for (const it of due) if (it.otp && !it.notifiedAt && loadQueue().items.find(x => x.id === it.id)?.state === 'waiting_human') tellRow(it, `[authq] ${it.id} 시작 — ${it.service} 를 지금 사람에게 요청함(문자 인증번호가 곧 올 수 있음)`, tell);
+    });
+  }
   // 사람이 플러그인·CLI 로 남긴 새 의견 — 설정된 세션(feedbackTo)에 한 번 묶어 전달하고 읽음으로 표시
   try {
-    const to = loadConfig().feedbackTo, { fresh, total } = unseenFeedback();
-    if (to && fresh.length) {
+    // 먼저 읽음으로 적고(한 번에 10건, 나머지는 다음 회차), 안 들어간 것이 확실할 때만 그 의견들을 되돌린다 — 보내다 감시기가 꺼져도 두 번 가지 않게
+    const to = loadConfig().feedbackTo, fresh = to ? markFeedbackSeen(unseenFeedback().fresh.slice(0, 10)) : [];
+    if (fresh.length) {
       // 누가 남겼는지 그대로 적는다 — 플러그인(plugin)만 사람 의견이고, 그 밖은 터미널 명령으로 남긴 글이다(11-30 레인 글을 「사람이 남김」으로 잘못 전한 일)
       const who = f => f.from === 'plugin' ? '사람(플러그인)' : `CLI ${f.from || ''}`.trim(); // CLI 는 레인도 사람도 칠 수 있어 「레인」이라 단정하지 않는다
-      const body = fresh.slice(0, 10).map(f => `- (${who(f)}) ${f.id ? '[' + f.id + '] ' : ''}${mask(f.text).slice(0, 300)}`).join('\n');
-      notes.push(() => tell(to, `[authq 피드백] 새 의견 ${fresh.length}건\n${body}`));
-      markFeedbackSeen(total);
+      const body = fresh.map(f => `- (${who(f)}) ${f.id ? '[' + f.id + '] ' : ''}${mask(f.text).slice(0, 300)}`).join('\n');
+      notes.push(() => { if (tell(to, `[authq 피드백] 새 의견 ${fresh.length}건\n${body}`).notSent) markFeedbackSeen(fresh, false); });
     }
   } catch (e) { log('피드백 전달 실패: ' + e.message); }
-  notes.forEach(fn => fn());
+  for (const fn of notes) try { fn(); } catch (e) { log('알림 하나 실패(나머지는 계속): ' + e.message); }
   return loadQueue();
 }
 
@@ -289,11 +316,11 @@ export function autoStart(deps = {}) {
   if (pick.hold) return { hold: pick.hold };
   const it = pick.item, id = it.id;
   const fail = (reason, out = '', fatal = false) => {
-    let tries = 0, lane = it.lane, tail = mask(String(out)).replace(/\s+/g, ' ').slice(-300);
+    let tries = 0, tail = mask(String(out)).replace(/\s+/g, ' ').slice(-300);
     updateQueue(qq => { const x = qq.items.find(y => y.id === id); tries = x.autoTries || 0; if (fatal) { x.autoOff = true; } if (tries >= AUTO_MAX_TRIES) x.autoOff = true;
       x.autoNote = `자동 채움 실패(${fatal ? '재시도 안 함' : tries + '/' + AUTO_MAX_TRIES}): ${reason} — 로그 ${AUTOFILL_LOG}`; });
     alog(`${id} 실패 ${fatal ? '(치명)' : `${tries}/${AUTO_MAX_TRIES}`}: ${reason}${tail ? ' · 출력: ' + tail : ''}`);
-    if (fatal || tries >= AUTO_MAX_TRIES) tellLane(lane, `[authq] ${id} 자동 채움이 안 됩니다 — ${reason}. 로그 ${AUTOFILL_LOG} · 수동으로: NICE 창에서 \`${CLI} fill ${id} --profile <신청서 정보> --ready\` 또는 직접 채우고 \`${CLI} ready ${id}\``);
+    if (fatal || tries >= AUTO_MAX_TRIES) tellRow(it, `[authq] ${id} 자동 채움이 안 됩니다 — ${reason}. 로그 ${AUTOFILL_LOG} · 수동으로: NICE 창에서 \`${CLI} fill ${id} --profile <신청서 정보> --ready\` 또는 직접 채우고 \`${CLI} ready ${id}\``, tell);
     return { ok: false, id, reason };
   };
   // ① 창을 여는 명령(있으면 한 번)

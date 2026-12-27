@@ -81,12 +81,14 @@ function focus({ id }) {
   });
 }
 
+// authq 안의 clim 알림 상한(90초)보다 길게 — 먼저 끊으면 안 들어간 알림을 적지 못해 다시 가지 않는다
+const AUTHQ_TIMEOUT_MS = 100_000;
 // 사람이 「지금 할게요」를 눌렀을 때만 — 레인에게 창을 열라고 알린다(authq go). 큐 파일은 authq 가 쓴다.
 function go({ id }) {
   if (!/^A\d+$/.test(String(id || ''))) throw new Error('id 형식이 아님');
   if (process.env.AUTHQ_GO_DRY === '1') return { dry: true, id };
   return new Promise((resolve, reject) => {
-    execFile('node', [AUTHQ, 'go', id], { timeout: 20_000 }, (err, out) => {
+    execFile('node', [AUTHQ, 'go', id], { timeout: AUTHQ_TIMEOUT_MS }, (err, out) => {
       if (err) reject(new Error('레인에 알리지 못함: ' + String(err.message).slice(0, 80))); else resolve({ ok: true, out: String(out).trim().slice(0, 120) });
     });
   });
@@ -95,7 +97,7 @@ function go({ id }) {
 // 사람이 「끝내기」를 누르면 바로 끝난다(코멘트는 선택). 큐 파일은 authq finish 가 쓴다.
 function authq(args, errPrefix) {
   return new Promise((resolve, reject) => {
-    execFile('node', [AUTHQ, ...args], { timeout: 20_000 }, (err, out) => {
+    execFile('node', [AUTHQ, ...args], { timeout: AUTHQ_TIMEOUT_MS }, (err, out) => {
       if (err) reject(new Error(errPrefix + ': ' + String(err.message).slice(0, 80))); else resolve({ ok: true, out: String(out).trim().slice(0, 120) });
     });
   });
