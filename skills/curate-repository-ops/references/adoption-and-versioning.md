@@ -5,7 +5,8 @@
 Keep this skill in a dedicated Git repository and expose it to agent runtimes with symlinks. Do not
 maintain copied runtime versions. A Git tag or commit is the standard revision.
 
-Record adoption in the target repository's root `CLAUDE.md`:
+Record adoption in the target repository's root instruction file (`AGENTS.md`; `CLAUDE.md` in a
+repository still in `claude` mode — see [documentation-architecture.md](documentation-architecture.md#instruction-file-name-mode)):
 
 ```markdown
 ## Repository Operations Standard
@@ -16,7 +17,7 @@ Record adoption in the target repository's root `CLAUDE.md`:
   - None.
 ```
 
-This declaration is descriptive, not a second configuration system. `CLAUDE.md` remains the only
+This declaration is descriptive, not a second configuration system. `AGENTS.md` remains the only
 project-owned authority. Update the revision only after running the audit and the repository's
 relevant checks.
 
@@ -45,7 +46,7 @@ Do not fork the skill merely to encode one repository's paths or commands.
 
 ## Upgrade process
 
-1. Identify the previously adopted tag or commit from root `CLAUDE.md`.
+1. Identify the previously adopted tag or commit from root `AGENTS.md`.
 2. Review skill changes since that revision.
 3. Run the deterministic audit with the new revision.
 4. Classify new findings as common-standard drift, valid local deviation, or false positive.

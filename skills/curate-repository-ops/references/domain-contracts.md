@@ -52,7 +52,7 @@ migration tool exists.
 
 ## Design and components
 
-`docs/design/CLAUDE.md` should map:
+`docs/design/AGENTS.md` should map:
 
 - design source: Figma file/node or other authority;
 - design tokens and their code locations;
@@ -74,7 +74,7 @@ for everything that is not a screen — sending mail, uploading a file, formatti
 table, creating a notification, calling a third party. Without that answer each author decides
 again, and the codebase grows one private copy per feature.
 
-Record the mapping in `docs/modules/CLAUDE.md` (or a `## 공용 모듈` section of the repository guide)
+Record the mapping in `docs/modules/AGENTS.md` (or a `## 공용 모듈` section of the repository guide)
 in the same shape as the component table — **situation on the left, what to use on the right**:
 
 ```text

@@ -161,3 +161,78 @@ test('NUL name-status의 rename/copy 형식을 해석한다', () => {
     }
   ]);
 });
+
+test('AGENTS 모드: AGENTS.md 의 audit·review marker 중 가장 오래된 날짜를 기준으로 쓴다', (context) => {
+  const root = repository();
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  write(
+    root,
+    'AGENTS.md',
+    '# Root\n\n## Repository Operations Standard\n\n- Last audited: `2026-07-30`\n'
+  );
+  write(root, 'CLAUDE.md', '@AGENTS.md\n');
+  write(root, 'docs/AGENTS.md', '# Docs\n\n- Last reviewed: 2026-07-28\n');
+  commit(root, 'initial', '2026-07-27T12:00:00+09:00');
+
+  const authorities = collectAuthorities(root);
+  assert.deepEqual(
+    authorities.map((item) => [item.path, item.marker]),
+    [
+      ['AGENTS.md', 'Last audited'],
+      ['docs/AGENTS.md', 'Last reviewed']
+    ]
+  );
+  const result = traceRepository(root);
+  assert.equal(result.since, '2026-07-28');
+  assert.equal(result.requiresFullAudit, false);
+});
+
+test('AGENTS 모드: marker 가 빠진 scoped AGENTS.md 는 전체 감사를 요구한다', (context) => {
+  const root = repository();
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  write(root, 'AGENTS.md', '# Root\n\n- Last audited: `2026-07-30`\n');
+  write(root, 'docs/AGENTS.md', '# Docs\n');
+  commit(root, 'initial', '2026-07-29T12:00:00+09:00');
+
+  const result = traceRepository(root);
+  assert.equal(result.recommendation, 'full-audit');
+  assert.deepEqual(
+    result.invalidAuthorities.map((item) => item.path),
+    ['docs/AGENTS.md']
+  );
+});
+
+test('AGENTS 모드: 의미 라우팅 힌트가 scoped AGENTS.md 로 간다', (context) => {
+  const root = repository();
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  write(root, 'AGENTS.md', '# Root\n\n- Last audited: `2026-07-30`\n');
+  write(root, 'docs/migrations/AGENTS.md', '# Migrations\n\n- Last reviewed: 2026-07-30\n');
+  write(root, 'scripts/AGENTS.md', '# Scripts\n\n- Last reviewed: 2026-07-30\n');
+  commit(root, 'initial', '2026-07-30T12:00:00+09:00');
+  write(root, 'db/migrations/001.sql', 'select 1;\n');
+
+  const hints = traceRepository(root, { since: '2026-07-31' }).routingHints;
+  const migrations = hints.find((hint) => hint.authority === 'docs/migrations/AGENTS.md');
+  assert.deepEqual(migrations.paths, ['db/migrations/001.sql']);
+  assert.equal(hints.some((hint) => hint.authority.endsWith('CLAUDE.md')), false);
+});
+
+test('CLAUDE 모드: 루트 CLAUDE.md 가 실제 내용이면 AGENTS.md 포인터가 있어도 CLAUDE.md 를 authority 로 쓴다', (context) => {
+  const root = repository();
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  write(root, 'CLAUDE.md', '# Root\n\n- Last audited: `2026-07-30`\n');
+  write(root, 'AGENTS.md', '# AGENTS.md\n\nFollow the instructions in `CLAUDE.md`.\n');
+  write(root, 'docs/migrations/CLAUDE.md', '# Migrations\n\n- Last reviewed: 2026-07-30\n');
+  commit(root, 'initial', '2026-07-30T12:00:00+09:00');
+  write(root, 'db/migrations/001.sql', 'select 1;\n');
+
+  const result = traceRepository(root, { since: '2026-07-30' });
+  assert.deepEqual(
+    result.authorities.map((item) => item.path),
+    ['CLAUDE.md', 'docs/migrations/CLAUDE.md']
+  );
+  assert.equal(
+    result.routingHints.some((hint) => hint.authority === 'docs/migrations/CLAUDE.md'),
+    true
+  );
+});

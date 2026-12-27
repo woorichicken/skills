@@ -82,7 +82,7 @@ precisely to answer "what is still wrong here?".
 
 Before deleting, move whatever must outlive the entry into a home that actually prevents recurrence:
 
-- a rule that must hold going forward → the scoped `CLAUDE.md` or a rule file;
+- a rule that must hold going forward → the scoped `AGENTS.md` or a rule file;
 - a guard that fails if the defect returns → a test;
 - a decision with lasting rationale → `docs/decisions/`.
 
@@ -98,8 +98,8 @@ the count and let the owner decide. Adopting this rule retroactively is a separa
 
 ## Registration
 
-- Index `found-defects.md` in the `docs/CLAUDE.md` path map with status `active`.
-- Root `CLAUDE.md` carries one line so every session knows where defects go:
+- Index `found-defects.md` in the `docs/AGENTS.md` path map with status `active`.
+- Root `AGENTS.md` carries one line so every session knows where defects go:
 
   ```markdown
   작업 중 발견했지만 지금 고치지 않는 **결함**은 [`docs/found-defects.md`](docs/found-defects.md)에 적는다.

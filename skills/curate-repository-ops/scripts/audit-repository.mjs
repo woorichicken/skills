@@ -161,7 +161,11 @@ function siblingPath(file, siblingName) {
   return directory === '.' ? siblingName : `${directory}/${siblingName}`;
 }
 
-function pointerOnlyAgent(source) {
+const AGENTS_FILE = 'AGENTS.md';
+const CLAUDE_FILE = 'CLAUDE.md';
+const AGENTS_IMPORT = '@AGENTS.md';
+
+function pointerOnlyTo(source, targetName) {
   const meaningful = source
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -171,8 +175,39 @@ function pointerOnlyAgent(source) {
   return (
     headings.length <= 1 &&
     directives.length === 1 &&
-    /CLAUDE\.md/i.test(directives[0])
+    new RegExp(targetName.replace('.', '\\.'), 'i').test(directives[0])
   );
+}
+
+function pointerOnlyAgent(source) {
+  return pointerOnlyTo(source, CLAUDE_FILE);
+}
+
+// Claude Code 는 `@AGENTS.md` 한 줄짜리 CLAUDE.md 를 import 로 읽어 AGENTS.md 를 살린다.
+// 한 줄이라도 더 있으면 실제 내용이라 AGENTS.md 를 끈다.
+function isAgentsImport(source) {
+  return source.trim() === AGENTS_IMPORT;
+}
+
+// 저장소 하나의 지시 파일 이름을 정한다. 루트에 AGENTS.md 가 있고 루트 CLAUDE.md 가 없거나
+// (`@AGENTS.md` import · AGENTS.md 를 가리키기만 하는 포인터) 이면 AGENTS 모드, 그 밖은 CLAUDE 모드다.
+// trace-updates.mjs · build-docs-index.mjs 에 같은 판정이 있다 — 셋을 같이 고친다.
+function detectInstructionMode(fileSet, readRootFile) {
+  if (!fileSet.has(AGENTS_FILE)) {
+    return { mode: 'claude', fileName: CLAUDE_FILE };
+  }
+  if (!fileSet.has(CLAUDE_FILE)) {
+    return { mode: 'agents', fileName: AGENTS_FILE };
+  }
+  const claudeSource = readRootFile(CLAUDE_FILE);
+  if (isAgentsImport(claudeSource) || pointerOnlyTo(claudeSource, AGENTS_FILE)) {
+    return { mode: 'agents', fileName: AGENTS_FILE };
+  }
+  return { mode: 'claude', fileName: CLAUDE_FILE };
+}
+
+function isInstructionFile(file, fileName) {
+  return file === fileName || file.endsWith(`/${fileName}`);
 }
 
 function stripFencedCode(source) {
@@ -277,8 +312,8 @@ function hasRemoteBranch(root, branch) {
   }
 }
 
-function hasFeedbackReleaseBlock(root, fileSet) {
-  return ['docs/deployment.md', 'CLAUDE.md'].some(
+function hasFeedbackReleaseBlock(root, fileSet, instructionFile) {
+  return ['docs/deployment.md', instructionFile].some(
     (file) => fileSet.has(file) && /<!--\s*feedback-release\b/.test(readFileSync(path.join(root, file), 'utf8'))
   );
 }
@@ -292,20 +327,22 @@ function auditRepository(root) {
   const fileSet = new Set(files);
   const markdownFiles = files.filter(isMarkdown);
   const issues = [];
+  const { mode, fileName } = detectInstructionMode(fileSet, (file) => readText(root, file));
+  const agentsMode = mode === 'agents';
 
-  if (!fileSet.has('CLAUDE.md')) {
+  if (!fileSet.has(fileName)) {
     addIssue(
       issues,
       'error',
       'missing-root-claude',
-      'CLAUDE.md',
-      'Root CLAUDE.md is missing.',
-      'Create the root authority map before adding scoped guidance.'
+      fileName,
+      `Root ${fileName} is missing.`,
+      'Create the root authority map before adding scoped guidance. A repository that has moved to the AGENTS.md standard uses a root AGENTS.md instead.'
     );
   }
   // 피드백 반영 기준 — dev→main 승격을 쓰는 저장소는 피드백 반영 자동화가 읽는 블록을 선언해야 한다.
   // 없으면 기본값(main 배포 = 운영)으로 돌아 피드백 PR 이 main 핫픽스가 된다(2026-09-30 실측).
-  if (hasRemoteBranch(root, 'dev') && !hasFeedbackReleaseBlock(root, fileSet)) {
+  if (hasRemoteBranch(root, 'dev') && !hasFeedbackReleaseBlock(root, fileSet, fileName)) {
     addIssue(
       issues,
       'warning',
@@ -315,86 +352,127 @@ function auditRepository(root) {
       'Add the block (pr_base, resolve_when) to docs/deployment.md — format in references/documentation-architecture.md.'
     );
   }
-  if (!fileSet.has('AGENTS.md')) {
-    addIssue(
-      issues,
-      'warning',
-      'missing-root-agents',
-      'AGENTS.md',
-      'Root AGENTS.md is missing.',
-      'Add a minimal pointer to CLAUDE.md.'
-    );
-  }
 
-  for (const file of files.filter((candidate) => candidate.endsWith('AGENTS.md'))) {
-    const claudePath = siblingPath(file, 'CLAUDE.md');
-    if (!fileSet.has(claudePath)) {
-      addIssue(
-        issues,
-        'error',
-        'agents-without-claude',
-        file,
-        `Sibling ${claudePath} is missing.`,
-        'Create or select the scoped CLAUDE.md authority before keeping this AGENTS.md.'
-      );
-      continue;
+  if (agentsMode) {
+    // AGENTS 모드에서 CLAUDE.md 는 만들지 않는다. 있으면 Claude Code 는 그 폴더의 AGENTS.md 를 읽지 않는다.
+    for (const file of files.filter((candidate) => isInstructionFile(candidate, CLAUDE_FILE))) {
+      if (!isAgentsImport(readText(root, file))) {
+        addIssue(
+          issues,
+          'error',
+          'claude-md-shadows-agents',
+          file,
+          `${file} is not a bare \`${AGENTS_IMPORT}\` import, so Claude Code reads it instead of AGENTS.md and the AGENTS.md rules go silent.`,
+          `Merge its content into ${siblingPath(file, AGENTS_FILE)} and delete ${file} (or reduce it to the single line \`${AGENTS_IMPORT}\`).`
+        );
+      } else if (!fileSet.has(siblingPath(file, AGENTS_FILE))) {
+        addIssue(
+          issues,
+          'error',
+          'claude-import-without-agents',
+          file,
+          `${file} imports ${AGENTS_IMPORT} but ${siblingPath(file, AGENTS_FILE)} does not exist.`,
+          `Create ${siblingPath(file, AGENTS_FILE)} or delete ${file}.`
+        );
+      }
     }
-    if (!pointerOnlyAgent(readText(root, file))) {
+    for (const file of files.filter((candidate) => isInstructionFile(candidate, AGENTS_FILE))) {
+      if (pointerOnlyTo(readText(root, file), CLAUDE_FILE)) {
+        addIssue(
+          issues,
+          'error',
+          'agents-pointer-without-authority',
+          file,
+          'AGENTS.md only points to CLAUDE.md, but in AGENTS mode no CLAUDE.md carries the content.',
+          'Put the real rules in AGENTS.md; do not keep a pointer to a CLAUDE.md that is gone.'
+        );
+      }
+    }
+  } else {
+    if (!fileSet.has(AGENTS_FILE)) {
       addIssue(
         issues,
         'warning',
-        'agents-not-pointer-only',
-        file,
-        'AGENTS.md contains more than a minimal CLAUDE.md pointer.',
-        'Migrate unique valid rules to CLAUDE.md, then reduce AGENTS.md.'
+        'missing-root-agents',
+        AGENTS_FILE,
+        'Root AGENTS.md is missing.',
+        'Add a minimal pointer to CLAUDE.md.'
       );
+    }
+
+    for (const file of files.filter((candidate) => candidate.endsWith('AGENTS.md'))) {
+      const claudePath = siblingPath(file, CLAUDE_FILE);
+      if (!fileSet.has(claudePath)) {
+        addIssue(
+          issues,
+          'error',
+          'agents-without-claude',
+          file,
+          `Sibling ${claudePath} is missing.`,
+          'Create or select the scoped CLAUDE.md authority before keeping this AGENTS.md.'
+        );
+        continue;
+      }
+      if (!pointerOnlyAgent(readText(root, file))) {
+        addIssue(
+          issues,
+          'warning',
+          'agents-not-pointer-only',
+          file,
+          'AGENTS.md contains more than a minimal CLAUDE.md pointer.',
+          'Migrate unique valid rules to CLAUDE.md, then reduce AGENTS.md.'
+        );
+      }
+    }
+
+    for (const file of files.filter((candidate) => candidate.endsWith('CLAUDE.md'))) {
+      const agentsPath = siblingPath(file, AGENTS_FILE);
+      if (!fileSet.has(agentsPath)) {
+        addIssue(
+          issues,
+          'warning',
+          'claude-without-agents',
+          file,
+          `Sibling ${agentsPath} is missing.`,
+          'Add a minimal AGENTS.md pointer if this is an agent-governed scope.'
+        );
+      }
     }
   }
 
-  for (const file of files.filter((candidate) => candidate.endsWith('CLAUDE.md'))) {
-    const agentsPath = siblingPath(file, 'AGENTS.md');
-    if (!fileSet.has(agentsPath)) {
-      addIssue(
-        issues,
-        'warning',
-        'claude-without-agents',
-        file,
-        `Sibling ${agentsPath} is missing.`,
-        'Add a minimal AGENTS.md pointer if this is an agent-governed scope.'
-      );
-    }
-    if (file !== 'CLAUDE.md' && !validReviewMarker(readText(root, file), 'Last reviewed')) {
+  for (const file of files.filter((candidate) => isInstructionFile(candidate, fileName))) {
+    if (file !== fileName && !validReviewMarker(readText(root, file), 'Last reviewed')) {
       addIssue(
         issues,
         'warning',
         'missing-review-marker',
         file,
-        'Scoped CLAUDE.md is missing a valid Last reviewed: YYYY-MM-DD marker.',
+        `Scoped ${fileName} is missing a valid Last reviewed: YYYY-MM-DD marker.`,
         'Complete a scoped review, then record its review date.'
       );
     }
-    if (file !== 'CLAUDE.md' && !frontmatterField(readText(root, file), 'description')) {
+    if (file !== fileName && !frontmatterField(readText(root, file), 'description')) {
       addIssue(
         issues,
         'warning',
         'missing-doc-trigger',
         file,
-        'Scoped CLAUDE.md has no frontmatter description, so it cannot be routed to from the index.',
+        `Scoped ${fileName} has no frontmatter description, so it cannot be routed to from the index.`,
         'Add a frontmatter description stating when a reader needs this document, then rebuild the index with build-docs-index.mjs.'
       );
     }
   }
 
   if (
-    fileSet.has('CLAUDE.md') &&
-    /Repository Operations Standard/i.test(readText(root, 'CLAUDE.md')) &&
-    !validReviewMarker(readText(root, 'CLAUDE.md'), 'Last audited')
+    fileSet.has(fileName) &&
+    /Repository Operations Standard/i.test(readText(root, fileName)) &&
+    !validReviewMarker(readText(root, fileName), 'Last audited')
   ) {
     addIssue(
       issues,
       'warning',
       'missing-audit-marker',
-      'CLAUDE.md',
+      fileName,
       'The adopted standard is missing a valid Last audited: YYYY-MM-DD marker.',
       'Complete a repository-wide audit before recording its audit date.'
     );
@@ -402,14 +480,14 @@ function auditRepository(root) {
 
   for (const rootDirectory of ['docs', 'scripts']) {
     if (files.some((file) => file.startsWith(`${rootDirectory}/`))) {
-      const guide = `${rootDirectory}/CLAUDE.md`;
+      const guide = `${rootDirectory}/${fileName}`;
       if (!fileSet.has(guide)) {
         addIssue(
           issues,
           'warning',
           'missing-domain-guide',
           guide,
-          `${rootDirectory}/ exists without scoped CLAUDE.md governance.`,
+          `${rootDirectory}/ exists without scoped ${fileName} governance.`,
           `Document the ${rootDirectory}/ map and lifecycle.`
         );
       }
@@ -423,24 +501,24 @@ function auditRepository(root) {
       markdownLinks(readText(root, source)).some(
         (link) => localLinkTarget(root, source, link) === backlogPath
       );
-    if (!linksTo('docs/CLAUDE.md')) {
+    if (!linksTo(`docs/${fileName}`)) {
       addIssue(
         issues,
         'warning',
         'backlog-not-indexed',
         'docs/backlog.md',
-        'Deferred backlog exists but docs/CLAUDE.md does not index it.',
-        'Add backlog.md to the docs/CLAUDE.md path map with its lifecycle.'
+        `Deferred backlog exists but docs/${fileName} does not index it.`,
+        `Add backlog.md to the docs/${fileName} path map with its lifecycle.`
       );
     }
-    if (!linksTo('CLAUDE.md')) {
+    if (!linksTo(fileName)) {
       addIssue(
         issues,
         'warning',
         'backlog-capture-rule-missing',
-        'CLAUDE.md',
-        'Root CLAUDE.md does not tell sessions where to record deferred work.',
-        'Add one line linking docs/backlog.md so mid-task capture happens without loading docs/CLAUDE.md.'
+        fileName,
+        `Root ${fileName} does not tell sessions where to record deferred work.`,
+        `Add one line linking docs/backlog.md so mid-task capture happens without loading docs/${fileName}.`
       );
     }
   }
@@ -448,7 +526,7 @@ function auditRepository(root) {
   for (const domain of GOVERNED_DOMAINS) {
     const prefix = `docs/${domain}/`;
     if (files.some((file) => file.startsWith(prefix))) {
-      const guide = `${prefix}CLAUDE.md`;
+      const guide = `${prefix}${fileName}`;
       if (!fileSet.has(guide)) {
         addIssue(
           issues,
@@ -469,15 +547,15 @@ function auditRepository(root) {
   for (const file of markdownFiles) {
     const source = readText(root, file);
     // 루트는 매 세션 로드되므로 예산이 더 타이트하다.
-    const claudeBudget = file === 'CLAUDE.md' ? 250 : 400;
-    if (/(?:^|\/)CLAUDE\.md$/.test(file) && lineCount(source) > claudeBudget) {
+    const claudeBudget = file === fileName ? 250 : 400;
+    if (isInstructionFile(file, fileName) && lineCount(source) > claudeBudget) {
       addIssue(
         issues,
         'warning',
         'oversized-claude',
         file,
-        `CLAUDE.md has ${lineCount(source)} lines (budget ${claudeBudget}).`,
-        file === 'CLAUDE.md'
+        `${fileName} has ${lineCount(source)} lines (budget ${claudeBudget}).`,
+        file === fileName
           ? 'Root guidance loads every session — move domain detail into scoped documentation, or record why the extra length is intentional. This budget is a signal, not a limit.'
           : 'Keep the authority map concise and move domain detail into scoped documentation.'
       );
@@ -555,14 +633,14 @@ function auditRepository(root) {
   const migrationFiles = files.filter((file) => /(?:^|\/)migrations?(?:\/|$)/i.test(file));
   if (
     migrationFiles.length > 0 &&
-    !fileSet.has('docs/migrations/CLAUDE.md') &&
+    !fileSet.has(`docs/migrations/${fileName}`) &&
     !/migration|마이그레이션/i.test(markdownCorpus)
   ) {
     addIssue(
       issues,
       'warning',
       'missing-migration-guidance',
-      'docs/migrations/CLAUDE.md',
+      `docs/migrations/${fileName}`,
       `Detected ${migrationFiles.length} migration file(s) without migration guidance.`,
       'Document ordering, reversibility, idempotency, verification, and production approval.'
     );
@@ -571,26 +649,26 @@ function auditRepository(root) {
   const componentFiles = files.filter((file) => /(?:^|\/)(?:components?|tokens?)(?:\/|$)/i.test(file));
   if (
     componentFiles.length >= 5 &&
-    !fileSet.has('docs/design/CLAUDE.md') &&
+    !fileSet.has(`docs/design/${fileName}`) &&
     !/design system|design token|디자인 시스템|디자인 토큰/i.test(markdownCorpus)
   ) {
     addIssue(
       issues,
       'info',
       'missing-design-guidance',
-      'docs/design/CLAUDE.md',
+      `docs/design/${fileName}`,
       `Detected ${componentFiles.length} component/token file(s) without an indexed design guide.`,
       'Map design sources, tokens, variants, platform parity, accessibility, and visual verification.'
     );
   }
 
   const legacySignals = files.filter((file) => /(?:legacy|deprecated|archive)/i.test(file));
-  if (legacySignals.length > 0 && !fileSet.has('docs/legacy/CLAUDE.md')) {
+  if (legacySignals.length > 0 && !fileSet.has(`docs/legacy/${fileName}`)) {
     addIssue(
       issues,
       'info',
       'missing-legacy-guidance',
-      'docs/legacy/CLAUDE.md',
+      `docs/legacy/${fileName}`,
       `Detected ${legacySignals.length} legacy/archive path(s) without lifecycle guidance.`,
       'Record owners, replacements, removal evidence, and retention policy.'
     );
@@ -605,6 +683,8 @@ function auditRepository(root) {
   const score = Math.max(0, 100 - counts.error * 15 - counts.warning * 4 - counts.info);
   return {
     root,
+    instructionMode: mode,
+    instructionFile: fileName,
     summary: {
       files: files.length,
       markdownFiles: markdownFiles.length,
@@ -626,6 +706,7 @@ function printMarkdown(result) {
   const { summary } = result;
   console.log('# Repository operations audit');
   console.log(`\nRoot: ${result.root}`);
+  console.log(`Instruction file: ${result.instructionFile} (${result.instructionMode} mode)`);
   console.log(`Score: ${summary.score}/100`);
   console.log(
     `Files: ${summary.files} · Markdown: ${summary.markdownFiles} · Scripts: ${summary.scripts} · Package commands: ${summary.packageCommands}`
@@ -714,4 +795,4 @@ if (invokedDirectly()) {
   }
 }
 
-export { auditRepository, pointerOnlyAgent };
+export { auditRepository, detectInstructionMode, isAgentsImport, pointerOnlyAgent, pointerOnlyTo };

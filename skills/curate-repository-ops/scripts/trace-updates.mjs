@@ -6,30 +6,34 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const AGENTS_FILE = 'AGENTS.md';
+const CLAUDE_FILE = 'CLAUDE.md';
+const AGENTS_IMPORT = '@AGENTS.md';
+// 라우팅 힌트는 폴더만 안다. 그 폴더의 지시 파일이 AGENTS.md 인지 CLAUDE.md 인지는 실제 authority 목록이 정한다.
 const SEMANTIC_ROUTES = [
   {
-    authority: 'docs/migrations/CLAUDE.md',
+    directory: 'docs/migrations',
     pattern: /(^|\/)(migrations?|schema|database|backfills?)(\/|[._-]|$)/i
   },
   {
-    authority: 'docs/operations/CLAUDE.md',
+    directory: 'docs/operations',
     pattern:
       /(^|\/)(deploy|deployment|release|ota|eas|vercel|wrangler|workflows?|environments?|incidents?)(\/|[._-]|$)/i
   },
   {
-    authority: 'docs/design/CLAUDE.md',
+    directory: 'docs/design',
     pattern: /(^|\/)(design|figma|tokens?|components?|screenshots?|captures?|visual)(\/|[._-]|$)/i
   },
   {
-    authority: 'docs/decisions/CLAUDE.md',
+    directory: 'docs/decisions',
     pattern: /(^|\/)(decisions?|adrs?)(\/|[._-]|$)/i
   },
   {
-    authority: 'docs/legacy/CLAUDE.md',
+    directory: 'docs/legacy',
     pattern: /(^|\/)(legacy|deprecated|archive|archived)(\/|[._-]|$)/i
   },
   {
-    authority: 'scripts/CLAUDE.md',
+    directory: 'scripts',
     pattern: /(^|\/)scripts?(\/|$)/i
   }
 ];
@@ -82,12 +86,42 @@ function markerValue(source, label) {
   return match?.[1] ?? null;
 }
 
+// Claude Code 는 `@AGENTS.md` 한 줄짜리 CLAUDE.md 를 import 로 읽는다. 한 줄이라도 더 있으면 실제 내용이다.
+function isAgentsImport(source) {
+  return source.trim() === AGENTS_IMPORT;
+}
+
+function pointsOnlyToAgents(source) {
+  const meaningful = source
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('<!--'));
+  const directives = meaningful.filter((line) => !line.startsWith('#'));
+  const headings = meaningful.filter((line) => line.startsWith('#'));
+  return headings.length <= 1 && directives.length === 1 && /AGENTS\.md/i.test(directives[0]);
+}
+
+// 루트에 AGENTS.md 가 있고 루트 CLAUDE.md 가 없거나(`@AGENTS.md` import · AGENTS.md 를 가리키기만 하는 포인터)
+// 이면 AGENTS 모드, 그 밖은 CLAUDE 모드다. audit-repository.mjs · build-docs-index.mjs 에 같은 판정이 있다 — 셋을 같이 고친다.
+function instructionFileName(root, files) {
+  const fileSet = new Set(files);
+  if (!fileSet.has(AGENTS_FILE)) {
+    return CLAUDE_FILE;
+  }
+  if (!fileSet.has(CLAUDE_FILE)) {
+    return AGENTS_FILE;
+  }
+  const claudeSource = readFileSync(path.join(root, CLAUDE_FILE), 'utf8');
+  return isAgentsImport(claudeSource) || pointsOnlyToAgents(claudeSource) ? AGENTS_FILE : CLAUDE_FILE;
+}
+
 function collectAuthorities(root, files = repositoryFiles(root)) {
+  const fileName = instructionFileName(root, files);
   return files
-    .filter((file) => file === 'CLAUDE.md' || file.endsWith('/CLAUDE.md'))
+    .filter((file) => file === fileName || file.endsWith(`/${fileName}`))
     .map((file) => {
       const source = readFileSync(path.join(root, file), 'utf8');
-      const marker = file === 'CLAUDE.md' ? 'Last audited' : 'Last reviewed';
+      const marker = file === fileName ? 'Last audited' : 'Last reviewed';
       const date = markerValue(source, marker);
       return {
         path: file,
@@ -228,8 +262,14 @@ function routingHints(changes, authorities) {
         candidates.add(nearest);
       }
       for (const route of SEMANTIC_ROUTES) {
-        if (authoritySet.has(route.authority) && route.pattern.test(changedPath)) {
-          candidates.add(route.authority);
+        if (!route.pattern.test(changedPath)) {
+          continue;
+        }
+        for (const fileName of [AGENTS_FILE, CLAUDE_FILE]) {
+          const authority = `${route.directory}/${fileName}`;
+          if (authoritySet.has(authority)) {
+            candidates.add(authority);
+          }
         }
       }
     }

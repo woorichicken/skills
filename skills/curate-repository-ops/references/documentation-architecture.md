@@ -5,19 +5,60 @@
 Manage documentation and scripts as one versioned knowledge tree:
 
 ```text
-root CLAUDE.md
-  ├─ docs/CLAUDE.md
+root AGENTS.md
+  ├─ docs/AGENTS.md
   │   ├─ backlog.md
-  │   ├─ decisions/CLAUDE.md
-  │   ├─ design/CLAUDE.md
-  │   ├─ migrations/CLAUDE.md
-  │   ├─ operations/CLAUDE.md
-  │   └─ legacy/CLAUDE.md
-  └─ scripts/CLAUDE.md
+  │   ├─ decisions/AGENTS.md
+  │   ├─ design/AGENTS.md
+  │   ├─ migrations/AGENTS.md
+  │   ├─ operations/AGENTS.md
+  │   └─ legacy/AGENTS.md
+  └─ scripts/AGENTS.md
 ```
 
-Every scoped `AGENTS.md` points only to its sibling `CLAUDE.md`. This creates one editable
-authority while remaining discoverable to Codex-style agents.
+## Instruction file name (mode)
+
+Decide the instruction file name once per repository. `audit-repository.mjs`, `trace-updates.mjs`
+and `build-docs-index.mjs` apply the same rule, so scripts and prose never disagree.
+
+| Mode | Select when | Authority files | The other file |
+| --- | --- | --- | --- |
+| `agents` (standard) | Root `AGENTS.md` exists and root `CLAUDE.md` is absent, is exactly the one line `@AGENTS.md`, or only points to `AGENTS.md` | `AGENTS.md` at the root and in every scoped directory | Never create `CLAUDE.md`. If a tool needs one, it contains only `@AGENTS.md` |
+| `claude` (not moved yet) | Anything else, including a root `CLAUDE.md` with real content | `CLAUDE.md` at the root and in every scoped directory | A sibling `AGENTS.md` is an optional minimal pointer (see below) |
+
+Why the split exists: Claude Code reads `CLAUDE.md` and ignores `AGENTS.md` whenever a `CLAUDE.md`
+exists in the working directory or an ancestor. The one exception is a `CLAUDE.md` whose whole content
+is `@AGENTS.md`, which imports it. A real `CLAUDE.md` left behind in an agents-mode repository
+therefore switches the `AGENTS.md` rules off silently — the audit reports it as an error
+(`claude-md-shadows-agents`). The same applies to a scoped directory: its `AGENTS.md` loads lazily
+only while that directory has no `CLAUDE.md`.
+
+Rules:
+
+- A repository in `claude` mode (company and external repositories, which keep `CLAUDE.md`) is never
+  converted by this skill on its own initiative. Convert only when the user asks: merge the
+  `CLAUDE.md` content into `AGENTS.md` (when both carry content, start from `CLAUDE.md` and fold in the unique `AGENTS.md` rules), delete
+  `CLAUDE.md`, and rewrite links.
+- A repository with neither file is `claude` mode to the audit (it reports the missing root file).
+  When bootstrapping a **personal** repository, create `AGENTS.md`.
+- `CLAUDE.local.md` also switches `AGENTS.md` off and is usually git-ignored, so the audit cannot
+  see it. Check `ls CLAUDE.local.md` in the working copy by hand.
+- The rest of this document and the other references write `AGENTS.md`. In `claude` mode read every
+  such name as `CLAUDE.md`. Budgets, markers, frontmatter and indexing are identical in both modes.
+
+### Pointer contract (`claude` mode only)
+
+A sibling `AGENTS.md` in a `claude`-mode repository is optional and holds only:
+
+```markdown
+# AGENTS.md
+
+Follow the instructions in `CLAUDE.md`.
+```
+
+The audit reports a missing pointer as a warning, never an error, so it does not push company
+repositories toward a second file. Before reducing an existing `AGENTS.md`, migrate every unique valid
+instruction into `CLAUDE.md`.
 
 The tree above is the **ownership** hierarchy: it decides who may edit what. It is not the
 **routing** path. A reader looking for a document must not have to walk it level by level — see
@@ -29,7 +70,7 @@ Ownership nests; routing must stay flat. Walking `root → docs → docs/<domain
 question loads two intermediate files whose only useful content is a pointer, and the middle level
 usually mixes authoring rules into the path a reader is merely passing through.
 
-Keep exactly one flat index, in root `CLAUDE.md`, listing every routable document at any depth:
+Keep exactly one flat index, in root `AGENTS.md`, listing every routable document at any depth:
 
 ```markdown
 ### Which document to read when
@@ -37,8 +78,8 @@ Keep exactly one flat index, in root `CLAUDE.md`, listing every routable documen
 <!-- docs-index:start -->
 | When | Document |
 | --- | --- |
-| Calling the API, or a shared seeded account is involved | [`docs/api/CLAUDE.md`](docs/api/CLAUDE.md) |
-| Before deploying, or before pushing to a branch that auto-deploys | [`docs/operations/CLAUDE.md`](docs/operations/CLAUDE.md) |
+| Calling the API, or a shared seeded account is involved | [`docs/api/AGENTS.md`](docs/api/AGENTS.md) |
+| Before deploying, or before pushing to a branch that auto-deploys | [`docs/operations/AGENTS.md`](docs/operations/AGENTS.md) |
 <!-- docs-index:end -->
 ```
 
@@ -50,7 +91,7 @@ Rules:
 - Generate the table with `build-docs-index.mjs`; never hand-maintain it. A hand-kept table drifts
   from the tree the moment a document is added by someone who did not know the table existed.
 - Replace only between the markers. Everything outside them is human-authored.
-- Intermediate `CLAUDE.md` files then keep authoring and lifecycle rules only, which readers load
+- Intermediate `AGENTS.md` files then keep authoring and lifecycle rules only, which readers load
   when writing docs rather than when finding them.
 
 ## Document frontmatter
@@ -93,7 +134,7 @@ index entirely. Evidence records what was true at one moment; authority states w
 
 ## Responsibilities
 
-### Root `CLAUDE.md`
+### Root `AGENTS.md`
 
 Keep it short enough to load every session. Include:
 
@@ -111,25 +152,13 @@ elsewhere, **not as a limit**: exceed it deliberately when the content genuinely
 session, and record why. The finding is a warning, never an error, and a repository may legitimately
 carry a long root.
 
-### Root `AGENTS.md`
-
-Use only:
-
-```markdown
-# AGENTS.md
-
-Follow the instructions in `CLAUDE.md`.
-```
-
-Before reducing an existing file, migrate every unique valid instruction out of it.
-
-### `docs/CLAUDE.md`
+### `docs/AGENTS.md`
 
 Define authoring and lifecycle rules only:
 
 - naming, linking, and frontmatter conventions;
 - lifecycle states: `active`, `review-needed`, `superseded`, `archived`;
-- when a new scoped `CLAUDE.md` is justified;
+- when a new scoped `AGENTS.md` is justified;
 - freshness and review expectations;
 - evidence retention and what must not be committed;
 - `backlog.md` when it exists, as the single home for deferred work
@@ -138,7 +167,7 @@ Define authoring and lifecycle rules only:
 Do not copy the root project overview, and do not keep a directory map here. Readers looking for a
 document use the generated root index; this file is for readers who are *writing* one.
 
-### Scoped `docs/*/CLAUDE.md`
+### Scoped `docs/*/AGENTS.md`
 
 Describe only that directory:
 
@@ -149,7 +178,7 @@ Describe only that directory:
 - validation and archival rules;
 - related scripts and authoritative source files.
 
-### `scripts/CLAUDE.md`
+### `scripts/AGENTS.md`
 
 Define:
 
@@ -162,7 +191,7 @@ Define:
 
 ## When to create scoped guidance
 
-Create a scoped `CLAUDE.md` when at least one applies:
+Create a scoped `AGENTS.md` when at least one applies:
 
 - the directory has a distinct maintenance lifecycle;
 - commands can mutate data or production;
@@ -187,7 +216,8 @@ Do not create one for a small passive folder with no special rules.
 3. Select the authoritative destination for each valid item.
 4. Move content in small reviewable changes.
 5. Replace duplicates with links.
-6. Reduce `AGENTS.md` to the pointer contract.
+6. Remove the second instruction file: in agents mode delete every real `CLAUDE.md` (or reduce it
+   to `@AGENTS.md`); in claude mode reduce each `AGENTS.md` to the pointer contract.
 7. Validate links and commands.
 8. Archive only after the active tree is complete.
 

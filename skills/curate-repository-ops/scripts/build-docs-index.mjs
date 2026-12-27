@@ -38,6 +38,10 @@ const END_MARKER = '<!-- docs-index:end -->';
 // archived 는 실행 지침이 아니라 역사적 근거라 라우팅 대상이 아니다.
 const EXCLUDED_STATUSES = new Set(['archived', 'superseded']);
 
+const AGENTS_FILE = 'AGENTS.md';
+const CLAUDE_FILE = 'CLAUDE.md';
+const AGENTS_IMPORT = '@AGENTS.md';
+
 function normalize(relativePath) {
   return relativePath.split(path.sep).join('/');
 }
@@ -115,6 +119,36 @@ function parseFrontmatter(source) {
   return fields;
 }
 
+// Claude Code 는 `@AGENTS.md` 한 줄짜리 CLAUDE.md 를 import 로 읽는다. 한 줄이라도 더 있으면 실제 내용이다.
+function isAgentsImport(source) {
+  return source.trim() === AGENTS_IMPORT;
+}
+
+function pointsOnlyToAgents(source) {
+  const meaningful = source
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('<!--'));
+  const directives = meaningful.filter((line) => !line.startsWith('#'));
+  const headings = meaningful.filter((line) => line.startsWith('#'));
+  return headings.length <= 1 && directives.length === 1 && /AGENTS\.md/i.test(directives[0]);
+}
+
+// 루트에 AGENTS.md 가 있고 루트 CLAUDE.md 가 없거나(`@AGENTS.md` import · AGENTS.md 를 가리키기만 하는 포인터)
+// 이면 AGENTS 모드, 그 밖은 CLAUDE 모드다. audit-repository.mjs · trace-updates.mjs 에 같은 판정이 있다 — 셋을 같이 고친다.
+function defaultTarget(root) {
+  const hasAgents = existsSync(path.join(root, AGENTS_FILE));
+  const hasClaude = existsSync(path.join(root, CLAUDE_FILE));
+  if (!hasAgents) {
+    return CLAUDE_FILE;
+  }
+  if (!hasClaude) {
+    return AGENTS_FILE;
+  }
+  const claudeSource = readFileSync(path.join(root, CLAUDE_FILE), 'utf8');
+  return isAgentsImport(claudeSource) || pointsOnlyToAgents(claudeSource) ? AGENTS_FILE : CLAUDE_FILE;
+}
+
 function collectEntries(root, targetFile) {
   const entries = [];
   for (const file of repositoryFiles(root)) {
@@ -160,7 +194,8 @@ function renderTable(entries, targetFile) {
   return lines.join('\n');
 }
 
-function buildDocsIndex(root, { target = 'CLAUDE.md' } = {}) {
+function buildDocsIndex(root, options = {}) {
+  const target = options.target ?? defaultTarget(root);
   const targetPath = path.join(root, target);
   if (!existsSync(targetPath)) {
     throw new Error(`Index target not found: ${target}`);
@@ -187,8 +222,10 @@ function usage() {
   node build-docs-index.mjs [repository-root]
   node build-docs-index.mjs [repository-root] --check
   node build-docs-index.mjs [repository-root] --json
-  node build-docs-index.mjs [repository-root] --target docs/CLAUDE.md
+  node build-docs-index.mjs [repository-root] --target docs/AGENTS.md
 
+  기본 target 은 저장소의 루트 지시 파일이다 — 루트 AGENTS.md 가 있고 루트 CLAUDE.md 가 없거나
+  \`@AGENTS.md\` import 면 AGENTS.md, 그 밖은 CLAUDE.md.
   --check  파일을 쓰지 않고, 인덱스가 낡았으면 exit 1`;
 }
 
@@ -205,7 +242,7 @@ function main(argv) {
   }
 
   const targetIndex = argv.indexOf('--target');
-  const target = targetIndex === -1 ? 'CLAUDE.md' : argv[targetIndex + 1];
+  const target = targetIndex === -1 ? undefined : argv[targetIndex + 1];
   if (targetIndex !== -1 && (!target || target.startsWith('-'))) {
     throw new Error(`--target needs a path\n${usage()}`);
   }
@@ -276,4 +313,4 @@ if (invokedDirectly()) {
   }
 }
 
-export { buildDocsIndex, parseFrontmatter, renderTable };
+export { buildDocsIndex, defaultTarget, parseFrontmatter, renderTable };

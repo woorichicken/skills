@@ -46,16 +46,16 @@ solution ("캐싱 추가"), so the entry stays true if the fix changes.
 
 Remove an entry in the same change that resolves it. Git history is the archive; a growing
 `Resolved` section is not. If resolving it produced a durable rule or rationale, move that into the
-authoritative destination (`docs/decisions/`, the scoped `CLAUDE.md`, or a runbook) — the backlog
+authoritative destination (`docs/decisions/`, the scoped `AGENTS.md`, or a runbook) — the backlog
 entry itself is never the destination.
 
 Remove an entry that is no longer reproducible against current code and say so in the report.
 
 ## Registration
 
-- Index `backlog.md` in the `docs/CLAUDE.md` path map with status `active`.
-- Root `CLAUDE.md` carries exactly one line so every session sees the capture rule without loading
-  `docs/CLAUDE.md`:
+- Index `backlog.md` in the `docs/AGENTS.md` path map with status `active`.
+- Root `AGENTS.md` carries exactly one line so every session sees the capture rule without loading
+  `docs/AGENTS.md`:
 
   ```markdown
   작업 중 발견했지만 이번 범위가 아닌 항목은 [`docs/backlog.md`](docs/backlog.md) `## Open`에 추가한다.

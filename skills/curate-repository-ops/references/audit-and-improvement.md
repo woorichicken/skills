@@ -7,7 +7,8 @@
 - production or shared-data mutation presented as harmless;
 - stale credentials or secret handling;
 - wrong release/migration command;
-- `AGENTS.md` reduction would discard unique instructions;
+- removing or reducing an instruction file (`CLAUDE.md` → `AGENTS.md` merge, pointer reduction) would discard unique instructions;
+- a real `CLAUDE.md` left in an `AGENTS.md`-mode repository, which silently switches the `AGENTS.md` rules off (`claude-md-shadows-agents`);
 - a document claims verification that did not occur;
 - two active documents prescribe conflicting canonical procedures.
 
@@ -51,7 +52,7 @@ Apply when the result is objective and reversible:
 - broken relative link with one evident target;
 - command alias that directly reflects an existing package command;
 - version/path wording contradicted by checked-in config;
-- missing pointer `AGENTS.md` after unique rules are safely migrated;
+- missing pointer `AGENTS.md` in a `claude`-mode repository, after unique rules are safely migrated;
 - formatting or index drift.
 
 ### Human Review

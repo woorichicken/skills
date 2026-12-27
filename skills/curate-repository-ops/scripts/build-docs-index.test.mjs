@@ -158,3 +158,63 @@ test('target 기준 상대경로로 링크한다', () => {
   );
   assert.match(table, /\(api\/CLAUDE\.md\)/);
 });
+
+test('AGENTS 모드: 루트에 AGENTS.md 만 있으면 target 없이 AGENTS.md 에 인덱스를 만든다', (context) => {
+  const root = fixture({
+    'AGENTS.md': `# Project\n\n${MARKERS}`,
+    'docs/api/AGENTS.md': doc({ description: 'API를 호출할 때', status: 'active' }),
+  });
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+
+  const result = buildDocsIndex(root);
+  assert.equal(result.target, 'AGENTS.md');
+  assert.deepEqual(
+    result.entries.map((entry) => entry.path),
+    ['docs/api/AGENTS.md']
+  );
+  assert.match(result.content, /\[`docs\/api\/AGENTS\.md`\]\(docs\/api\/AGENTS\.md\)/);
+});
+
+test('AGENTS 모드: 루트 CLAUDE.md 가 @AGENTS.md import 면 AGENTS.md 가 target 이다', (context) => {
+  const root = fixture({
+    'AGENTS.md': `# Project\n\n${MARKERS}`,
+    'CLAUDE.md': '@AGENTS.md\n',
+    'docs/api.md': doc({ description: 'API를 호출할 때', status: 'active' }),
+  });
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+
+  const result = buildDocsIndex(root);
+  assert.equal(result.target, 'AGENTS.md');
+  assert.equal(result.entries.some((entry) => entry.path === 'CLAUDE.md'), false);
+});
+
+test('CLAUDE 모드: 루트 CLAUDE.md 가 실제 내용이면 AGENTS.md 가 있어도 CLAUDE.md 가 target 이다', (context) => {
+  const root = fixture({
+    'CLAUDE.md': `# Project\n\n${MARKERS}`,
+    'AGENTS.md': '# AGENTS.md\n\nFollow the instructions in `CLAUDE.md`.\n',
+    'docs/api.md': doc({ description: 'API를 호출할 때', status: 'active' }),
+  });
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+
+  assert.equal(buildDocsIndex(root).target, 'CLAUDE.md');
+});
+
+test('명시한 target 은 모드와 상관없이 그대로 쓴다', (context) => {
+  const root = fixture({
+    'AGENTS.md': '# Project\n',
+    'docs/AGENTS.md': `# Docs\n\n${MARKERS}`,
+    'docs/api.md': doc({ description: 'API를 호출할 때', status: 'active' }),
+  });
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+
+  const result = buildDocsIndex(root, { target: 'docs/AGENTS.md' });
+  assert.equal(result.target, 'docs/AGENTS.md');
+  assert.match(result.content, /\(api\.md\)/);
+});
+
+test('AGENTS 모드에서 마커가 없으면 AGENTS.md 이름으로 실패한다', (context) => {
+  const root = fixture({ 'AGENTS.md': '# Project\n' });
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+
+  assert.throws(() => buildDocsIndex(root), /Markers not found in AGENTS\.md/);
+});

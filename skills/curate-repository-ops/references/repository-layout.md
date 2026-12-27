@@ -7,7 +7,7 @@ Use this guide to organize physical files, not only documentation authority.
 Keep the repository root limited to entrypoints and configuration that tools or contributors expect
 there:
 
-- root `CLAUDE.md`, pointer `AGENTS.md`, primary `README.md`, licenses, and contribution files;
+- the root instruction file (`AGENTS.md`; `CLAUDE.md` in `claude` mode, where `AGENTS.md` is an optional pointer), primary `README.md`, licenses, and contribution files;
 - package/workspace manifests and lockfiles;
 - tool-required root configuration;
 - documented compatibility launchers only when an external consumer requires the old path.
@@ -71,4 +71,4 @@ prevents long-term drift.
   misplaced-file feedback even when the file predates the Git baseline.
 - `audit`: report placement candidates and their consumers without moving files.
 
-Record repository-specific placement decisions in its scoped `CLAUDE.md`; keep this guide generic.
+Record repository-specific placement decisions in its scoped instruction file; keep this guide generic.

@@ -1,13 +1,32 @@
 ---
 name: curate-repository-ops
-description: Bootstrap, refresh, or audit a repository's operational knowledge and file layout across CLAUDE.md, AGENTS.md, docs/, scripts/, migrations, design/component guides, decisions, legacy material, and misplaced root utilities or artifacts. Use when asked to create or modernize repository guidance, reorganize documentation or scripts, move misplaced files and update their consumers, unify docs and scripts, make AGENTS.md reference CLAUDE.md, update documentation from Git changes since the last review, detect documentation drift, classify legacy files, document deployment or migration scripts, or propose repository-wide process improvements.
+description: "저장소의 운영 지침과 문서·스크립트를 정리한다. 「AGENTS.md 갱신해줘」「루트 파일 정리해줘」「코드와 문서 차이 봐줘」."
 ---
 
 # Curate Repository Ops
 
-Treat documentation and scripts as one versioned knowledge tree. Keep `CLAUDE.md` as the
-authoritative contract at each governed directory and keep sibling `AGENTS.md` as a minimal pointer.
-Adapt the standard to the repository instead of creating empty folders mechanically.
+Treat documentation and scripts as one versioned knowledge tree. Keep `AGENTS.md` as the
+authoritative contract at each governed directory (scoped ones live at `docs/*/AGENTS.md`) and do
+not create `CLAUDE.md` — if a tool needs one, it is the single line `@AGENTS.md`. A repository that
+has not moved yet keeps the earlier `CLAUDE.md` standard (see below). Adapt the standard to the
+repository instead of creating empty folders mechanically.
+
+## Instruction file name (mode)
+
+Decide this first; the scripts apply the same rule and print it (`Instruction file: … mode`).
+
+| Mode     | Select when                                                                                                                           | Authority                | `CLAUDE.md`                          |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | ------------------------------------ |
+| `agents` | Root `AGENTS.md` exists and root `CLAUDE.md` is absent, exactly `@AGENTS.md`, or only points to `AGENTS.md`                            | `AGENTS.md` everywhere   | Never create; stray one is an error  |
+| `claude` | Anything else — root `CLAUDE.md` with real content (company and external repositories), or neither file                                | `CLAUDE.md` everywhere   | Authority; a sibling `AGENTS.md` is an optional pointer (missing one is only a warning) |
+
+Why: Claude Code ignores `AGENTS.md` whenever a `CLAUDE.md` exists in the working directory or an
+ancestor, except a `CLAUDE.md` that is exactly `@AGENTS.md`. A real `CLAUDE.md` left in an `agents`
+repository silently turns its `AGENTS.md` rules off (audit error `claude-md-shadows-agents`).
+This skill never converts a `claude`-mode repository on its own; convert only when the user asks. A
+new personal repository starts in `agents` mode. Everywhere below, `AGENTS.md` means "the repository's
+instruction file" — read it as `CLAUDE.md` in `claude` mode. Details:
+[documentation-architecture.md](references/documentation-architecture.md#instruction-file-name-mode).
 
 ## Select one mode
 
@@ -64,7 +83,7 @@ trace output as evidence, never as an automatic deletion list.
    node <skill-dir>/scripts/build-docs-index.mjs <repository-root> --check
    ```
 
-Routing must stay one hop deep: root `CLAUDE.md` carries a generated flat index of every routable
+Routing must stay one hop deep: the root instruction file (`AGENTS.md`) carries a generated flat index of every routable
 document, and each document owns its own trigger in frontmatter. Nesting the index mirrors the
 ownership tree and makes readers load pointer files to reach an answer. See
 [documentation-architecture.md](references/documentation-architecture.md).
