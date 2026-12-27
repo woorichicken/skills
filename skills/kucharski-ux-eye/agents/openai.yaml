@@ -1,0 +1,4 @@
+interface:
+  display_name: "쿠차르스키 UX 눈"
+  short_description: "Adam Kucharski의 10가지 렌즈로 화면 UX를 재고 고친다 (판단·위계·일관성)"
+  default_prompt: "Use $kucharski-ux-eye to audit this screen for UX: what should the user look at first, hierarchy, and design-system consistency."

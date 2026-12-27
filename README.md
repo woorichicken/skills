@@ -30,12 +30,24 @@ Claude Code와 Codex에서 씁니다. 필요한 스킬만 하나씩 설치할 �
 | --- | --- |
 | [`quick-share`](skills/quick-share/SKILL.md) | 방금 만든 리포트·갤러리를 다른 사람에게 링크로 보여 줘야 할 때. 계정 설정 없이 60분짜리 임시 공개 주소를 만듭니다 |
 
-### 따로 공개한 스킬
+### 코드 점검·화면
 
 | Skill | 언제 쓰나 |
 | --- | --- |
-| [`kucharski-ux-eye`](https://github.com/woorichicken/kucharski-ux-eye) | AI가 만든 대시보드가 왜 보기 나쁜지 10가지 렌즈로 재고 고칠 때 |
-| [`climanager-session`](https://github.com/woorichicken/climanager-session) | [CLI Manager](https://github.com/woorichicken/CLI_manager) 앱 안에 보이는 터미널을 열고 코딩 에이전트를 돌릴 때 |
+| [`beastbane`](skills/beastbane/SKILL.md) · [소개와 데모](https://github.com/woorichicken/beastbane) | 새 모델로 기존 코드를 다시 훑을 때. 놓친 버그를 재현하고, 고친 뒤 원래 되던 동작이 그대로인지 확인합니다 (영어) |
+| [`kucharski-ux-eye`](skills/kucharski-ux-eye/SKILL.md) · [소개와 전후 화면](https://github.com/woorichicken/kucharski-ux-eye) | AI가 만든 대시보드가 왜 보기 나쁜지 10가지 렌즈로 재고 고칠 때 |
+
+### 에이전트 여럿 돌리기
+
+[CLI Manager](https://github.com/woorichicken/CLI_manager) 앱(macOS)과 함께 씁니다. `climanager-*` 네 개는 영어로 되어 있습니다.
+
+| Skill | 언제 쓰나 |
+| --- | --- |
+| [`climanager-session`](skills/climanager-session/SKILL.md) · [소개](https://github.com/woorichicken/climanager-session) | 앱 안에 보이는 터미널을 열고 코딩 에이전트를 돌릴 때 |
+| [`climanager-onboarding`](skills/climanager-onboarding/SKILL.md) | 앱을 처음 연결할 때. `climanager-session` 이 필요합니다 |
+| [`climanager-team`](skills/climanager-team/SKILL.md) | 에이전트 세션 여럿을 총괄·팀장·작업으로 나눠 굴릴 폴더를 만들 때. `climanager-session` 이 필요합니다 |
+| [`climanager-plugin`](skills/climanager-plugin/SKILL.md) | 앱 플러그인을 만들고 검사할 때 |
+| [`auth-queue`](skills/auth-queue/SKILL.md) · [소개](https://github.com/woorichicken/auth-queue) | 보안문자·QR·본인인증처럼 사람만 할 수 있는 단계를 큐 하나로 모아 처리할 때. 보안문자를 대신 풀지 않습니다 |
 
 ## 설치
 
@@ -61,6 +73,13 @@ npx skills add woorichicken/skills@google-oauth-branding
 npx skills add woorichicken/skills@posthog-analytics
 npx skills add woorichicken/skills@web-favicon
 npx skills add woorichicken/skills@quick-share
+npx skills add woorichicken/skills@beastbane
+npx skills add woorichicken/skills@kucharski-ux-eye
+npx skills add woorichicken/skills@climanager-session
+npx skills add woorichicken/skills@climanager-onboarding
+npx skills add woorichicken/skills@climanager-team
+npx skills add woorichicken/skills@climanager-plugin
+npx skills add woorichicken/skills@auth-queue
 ```
 
 설치한 뒤에는 에이전트에게 평소 말로 시키면 됩니다. 예: 「이 모듈 어떻게 돌아가는지 그림으로 쉽게 설명해줘」, 「이 저장소 문서 정리해줘」, 「구글 로그인 창에 supabase.co 가 떠」.
@@ -72,6 +91,8 @@ npx skills add woorichicken/skills@quick-share
 - `google-oauth-branding` 의 로그인 팝업 확인: 로그인된 브라우저를 다루는 [Aside](https://aside.com) CLI
 - `posthog-analytics`: PostHog 계정과 `posthog-cli`
 - `quick-share`: Cloudflare Drop(계정 불필요)
+- `climanager-*`: [CLI Manager](https://github.com/woorichicken/CLI_manager) 앱(macOS)
+- `auth-queue`: 로그인된 브라우저를 다루는 [Aside](https://aside.com) CLI
 
 키·토큰 값은 스킬에 들어 있지 않습니다. 각자 환경변수로 넣습니다.
 
@@ -79,6 +100,10 @@ npx skills add woorichicken/skills@quick-share
 
 - `google-oauth-branding` 은 Google Cloud Console 설정을, `posthog-analytics` 는 PostHog 프로젝트와 앱 코드를 바꿉니다. 실행 전에 각 `SKILL.md` 를 읽어 보세요.
 - `quick-share` 가 만든 주소는 60분 동안 누구나 열 수 있습니다. 비밀이 든 파일은 올리지 마세요.
+
+## 따로 저장소가 있는 스킬
+
+`beastbane` · `kucharski-ux-eye` · `auth-queue` · `climanager-*` 는 개별 저장소가 정본이고, 여기 있는 것은 옮겨 온 사본입니다. 어느 쪽에서 설치해도 됩니다. 이슈와 수정 제안은 개별 저장소에 남겨 주세요.
 
 ## 출처 · 보안 제보 · License
 

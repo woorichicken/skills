@@ -25,6 +25,25 @@
       "skills": [
         "quick-share"
       ]
+    },
+    {
+      "title": "코드 점검·화면",
+      "description": "놓친 버그를 다시 찾고, 화면이 왜 어색한지 잰다.",
+      "skills": [
+        "beastbane",
+        "kucharski-ux-eye"
+      ]
+    },
+    {
+      "title": "에이전트 여럿 돌리기",
+      "description": "CLI Manager 앱에서 세션을 열고, 팀을 꾸리고, 사람 인증을 모은다.",
+      "skills": [
+        "climanager-session",
+        "climanager-onboarding",
+        "climanager-team",
+        "climanager-plugin",
+        "auth-queue"
+      ]
     }
   ]
 }
