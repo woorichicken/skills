@@ -1,12 +1,14 @@
 ---
 name: google-oauth-branding
-description: Google 로그인 화면에 supabase.co·vercel.app 같은 공급자 호스트가 보이거나 앱 이름·아이콘·정식 도메인·로그인 후 복귀 주소가 어긋날 때 원인을 구분하고, Google Auth Platform 브랜딩과 GIS same-origin ID-token 로그인을 구현·설정·배포·운영 검증한다. 사용자가 Google OAuth/GIS, 동의 화면, 로그인 팝업 로고, 앱 이름, 승인된 도메인·JavaScript origin, Supabase Google 로그인, Vercel callback, redirect URL, “supabase.io가 뜬다”, “우리 도메인으로 보이게”를 언급하면 반드시 사용한다.
+description: "Google OAuth/GIS 로그인·동의 화면의 앱 이름·로고·승인된 도메인과 복귀 주소를 바로잡는다. 「supabase.io가 뜬다」「우리 도메인으로 보이게」."
 metadata:
   graph:
     requires: [aside-browser]
 ---
 
 # Google OAuth Branding
+
+Google Auth Platform 브랜딩과 GIS 동일 출처 ID 토큰 로그인, 승인 도메인·JavaScript origin·콜백을 나눠 확인하고 운영에서 검증한다.
 
 Google 로그인의 세 표면을 한꺼번에 맞춘다.
 
