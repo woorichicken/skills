@@ -21,13 +21,15 @@
  *   4 no such session / not yours · 5 API off or unreachable
  *   6 the start of what `send` typed is not visible on screen (it may have been cut off)
  *   7 wait timed out (still running) · or close refused because the session is busy
+ *   8 submission uncertain · 11 memo present · 12 prompt not sent · 14 draft protected
+ *   16 conditional run unsupported · 17 run conditions changed
  */
 
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, loadavg, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-const EXIT = { OK: 0, USAGE: 2, AWAITING: 3, NO_SESSION: 4, NO_API: 5, NOT_VISIBLE: 6, TIMEOUT: 7 }
+const EXIT = { OK: 0, USAGE: 2, AWAITING: 3, NO_SESSION: 4, NO_API: 5, NOT_VISIBLE: 6, TIMEOUT: 7, NOT_SUBMITTED: 8, MEMO: 11, PROMPT_NOT_SENT: 12, OTHER_TEXT: 14, CRON_EXPECT_UNSUPPORTED: 16, CRON_CHANGED: 17 }
 
 const HOME = process.env.CLIMANAGER_HOME || join(homedir(), '.climanager')
 const DISCOVERY = join(HOME, 'control-api.json')
@@ -158,6 +160,7 @@ const USAGE = `clim — drive CLI Manager sessions (AI Control API / REST)
                           Codex is always started with -c check_for_update_on_startup=false (a first Enter used to pick "Update now")
       --name <label>      name shown in the sidebar
       --prompt "<text>"   first prompt, sent once the program is ready
+      --prompt-file <path>  local file reference or UTF-8 text for --host and --on
       --no-policy         do not append the session policy file
       --focus             switch the app to this session (costs the user's caret)
       --no-trust          do not answer the start-up "trust this folder?" question with Yes
@@ -175,8 +178,11 @@ const USAGE = `clim — drive CLI Manager sessions (AI Control API / REST)
       --remote-cwd <dir>  folder on the remote machine (with --host; default: the entry's folder or the remote home)
 
   clim send <session> "<text>" [options]        type into a session (Enter by default)
-  clim send <session> --file <path> [options]   long instructions — keep the body in a file; sends ONE line:
-                                                "Full instructions are in <path> — read it to the end and carry it out."
+  clim send <session> --file <path> [options]   local session: send a path. Remote session or --on: send UTF-8 contents
+                                                (100,000 characters max, exit 12 if too large).
+      --agent-only        for agent messages and keys (app 1.61+). Ordinary send also works in shells.
+                          Without input-require-agent in health, the request is unchanged.
+                          If the agent ended, stop (12 before typing, 8 if input may have reached it).
       --keys enter,down   special keys (always answer questions/menus with these)
       --no-submit         do not press Enter
       --force             send text even while a question is on screen (risky)
@@ -195,8 +201,10 @@ const USAGE = `clim — drive CLI Manager sessions (AI Control API / REST)
   clim focus <session>                          switch the app to this session
   clim rename <session> "<name>" [--claude]     change the sidebar name (app 1.11+); --claude also runs /rename in Claude Code
   clim release <session>                        hand it to the user (keeps running, AI mark cleared)
-  clim close <session> [--force] [--hand-to <session>]   kill and remove the session (any session — only close ones you opened unless asked)
-      A busy session is refused (exit 7) — only --force closes one that is working.
+  clim memo <session>                           read nonempty memo pages (app 1.21+)
+  clim close <session> [--force] [--ignore-memo] [--hand-to <session>]   kill and remove the session (any session — only close ones you opened unless asked)
+      A question (3), busy or remote startup (7), or draft (14, app 1.61+) stops an ordinary close.
+      --ignore-memo        acknowledge a memo (exit 11), even with --force
       --hand-to <session>  before closing, hand this session's Related pairs to that session (app 1.21+; if it does not exist nothing is closed)
 
   clim folders                                  session folders and the sessions in them (app 1.21+)
@@ -219,7 +227,7 @@ const USAGE = `clim — drive CLI Manager sessions (AI Control API / REST)
   clim hosts remove <name>                      delete a host (app 1.47+; 1.48 and older: only hosts the API added). Open sessions are not touched.
   clim hosts add|edit … --cli-manager | --tmux  new sessions on that host run in the other Mac's CLI Manager (they survive this Mac being off) / in tmux (app 1.49+)
   clim other-macs [on|off]                      read / switch this Mac's "Sessions from other Macs" (app 1.49+) — turn it on on the Mac that RECEIVES sessions
-  clim relations <session>                      Related pairs — opened / first worked on / added by hand (app 1.21+; ones a person removed are hidden)
+  clim relations <session|current>                      Related pairs — opened / first worked on / added by hand (app 1.21+; ones a person removed are hidden)
   clim fork [<session>] [options]               split a conversation into a new session, like the Chat view's Fork button (app 1.31+)
       Only when a person explicitly asks to split. No session = the current one (inside an app terminal).
       --message "<text>"  what the new session should do — typed once the agent is up
@@ -241,11 +249,24 @@ const USAGE = `clim — drive CLI Manager sessions (AI Control API / REST)
                                                 An object is merged one level deep, null puts the default back. If any key is locked or any value is
                                                 wrong nothing changes. Example: clim settings set newSessionView=terminal
 
+  clim quick-replies [list]                     Chat replies (app 1.61+)
+  clim quick-replies add "<text>" [--color <color>] [--at <position>]
+  clim quick-replies edit <id|text> [--text "<text>"] [--color <color>|none] [--at <position>]
+  clim quick-replies rm <id|text>               remove one reply
+  clim shortcuts [list]                         keyboard actions (app 1.61+)
+  clim shortcuts set <action> <mod+shift+u|none>
+  clim shortcuts reset <action>                 restore one default
+  clim loops                                    list Loop projects (app 1.40+)
+  clim loop new <workspace> [--prompt "..."]    create and start a Loop (app 1.61+)
+  clim loop start|restart <loop> [--prompt "..."]   restart ends the current terminal first
+  clim loop rm <loop>                           end the terminal and remove the Loop
+  clim bots                                     list bots and open item counts (app 1.53+)
   clim notices [--session <session>]            the notices that apply to a session now (app 1.53+) — read them when you start and after the
                                                 conversation is compacted. Inside an app terminal that is your own session; the app records it as read
                                                 (--session does the same for that session — to look without marking, use notice list).
                                                 A notice is a situation a person set ("use the work account today") — act on it, do not reply to it.
   clim notice new "<text>" [length] [who]       make a notice — the app types it once into each agent session of the target when that session is at rest
+      --mac all|this|<name>  app 1.61+ defaults to all connected Macs. Named Macs also include this Mac.
       length: --days N (1 = today only, the default) · --until YYYY-MM-DD · --until-released
       who:    --all · --to <session> (repeat or comma-separate) · --folder <session folder> · --tag <tag> (repeatable) · --role <lead|work|talk|watch>
       Shell sessions are skipped; a session opened while the notice lasts gets it too.
@@ -269,11 +290,14 @@ const USAGE = `clim — drive CLI Manager sessions (AI Control API / REST)
       --schedule "0 9 * * 1-5"   five fields in this Mac's local time (min hour day month weekday) · @hourly · @daily · @weekly · @monthly
       new session (default):  --cwd <folder> with --agent <command, e.g. claude> or --template <template>
       type into a loop:       --mode attach --loop <Loop project id>
+      --owner-bot <name>|none   show this job on the bot's screen without waking it (app 1.63+)
       --missed once|skip|notify  runs missed while the app was off — once (default; one run if within --within <min>) · skip · notify
       --off                      create it switched off
       A job made through the API only runs while the Control API is on (nothing runs while it is off, and missed runs are not replayed).
   clim cron show <job>                          one job (next run, problems)
   clim cron edit <job> [options above · --name "..."]   change only what you pass
+  clim cron expect <full id>                    print conditions for a bot prompt job (app 1.59+)
+  clim cron run <full id> --expect '<JSON>'     run only under those conditions (16 unsupported, 17 changed)
   clim cron run <job>                           run now (waits until the session is up and the prompt is typed)
   clim cron runs <job>                          run history (newest first)
   clim cron pause|resume <job>                  switch off / on
@@ -300,10 +324,10 @@ const FLAGS_WITH_VALUE = new Set([
     'url', 'session', 'session-folder', 'hand-to', 'title', 'due', 'project', 'agent', 'model', 'effort', 'file',
     'message', 'turn', 'schedule', 'mode', 'cwd', 'loop', 'missed', 'within', 'group',
     'host', 'remote-cwd', 'target', 'account',
-    'until', 'days', 'to', 'text', 'tag', 'role'
+    'until', 'days', 'to', 'text', 'tag', 'role', 'mac', 'owner-bot', 'expect', 'at', 'color', 'prompt-file'
 ])
 // Flags that may be given more than once — the values are collected into an array (`--to a --to b`).
-const REPEATABLE_FLAGS = new Set(['to', 'tag'])
+const REPEATABLE_FLAGS = new Set(['to', 'tag', 'mac'])
 
 // ---------------------------------------------------------------- building the agent command
 // Which agent and model to open is built here so nobody has to hand-write the command each time.
@@ -404,7 +428,7 @@ function discovery() {
     }
 }
 
-async function api(method, path, body, { timeoutMs = 30_000 } = {}) {
+async function api(method, path, body, { timeoutMs = 30_000, onRefused } = {}) {
     const { url, token } = discovery()
     let response
     try {
@@ -436,9 +460,11 @@ async function api(method, path, body, { timeoutMs = 30_000 } = {}) {
     if (!response.ok) {
         const code = payload?.error?.code ?? String(response.status)
         const message = payload?.error?.message ?? text
+        if (response.status === 409 && onRefused && payload?.error) onRefused(payload.error)
+        if (code === 'input_busy') fail(EXIT.OTHER_TEXT, 'An unsent draft was left untouched.')
         if (code === 'awaiting_input') {
             process.stderr.write(`A question is on screen: ${message}\n`)
-            process.stderr.write('Read the screen (clim read) and answer with keys: clim send <session> --keys down,enter\n')
+            process.stderr.write('Read the screen (clim read) and answer with keys: clim send <session> --agent-only --keys down,enter\n')
             process.exit(EXIT.AWAITING)
         }
         // disconnected: the user clicked Disconnect AI while you were waiting (app 1.11+).
@@ -504,6 +530,16 @@ function versionBelow(version, min) {
         if ((parts[i] ?? 0) !== min[i]) return (parts[i] ?? 0) < min[i]
     }
     return false
+}
+
+let knownHealth
+async function supports(feature) {
+    knownHealth ??= await apiSoft('GET', '/v1/health')
+    return Array.isArray(knownHealth?.features) && knownHealth.features.includes(feature)
+}
+
+async function agentOnly() {
+    return await supports('input-require-agent') ? { requireAgent: true } : {}
 }
 
 async function apiNewer(method, path, min, body, options) {
@@ -656,25 +692,25 @@ function latestSession(sessions) {
     return newest ?? sessions[sessions.length - 1]
 }
 
-async function resolveSession(token) {
+async function findSession(token) {
     if (!token) fail(EXIT.USAGE, 'Specify a session. (list them with: clim sessions)')
     const sessions = await api('GET', '/v1/sessions')
 
     if (token === 'last') {
         if (sessions.length === 0) fail(EXIT.NO_SESSION, 'No AI sessions are open. Open one with: clim open')
-        return latestSession(sessions).id
+        return latestSession(sessions)
     }
 
     // Look among AI-marked sessions first, then every session (the user's too).
     // App 1.10 and earlier ignore scope and return the same list, so nothing changes there.
     const match = (list) => {
         const exact = list.find((s) => s.id === token)
-        if (exact) return exact.id
+        if (exact) return exact
         const prefix = list.filter((s) => s.id.startsWith(token))
-        if (prefix.length === 1) return prefix[0].id
+        if (prefix.length === 1) return prefix[0]
         if (prefix.length > 1) fail(EXIT.USAGE, `Prefix "${token}" matches ${prefix.length} sessions. Use more characters.`)
         const byName = list.filter((s) => s.name.includes(token))
-        if (byName.length === 1) return byName[0].id
+        if (byName.length === 1) return byName[0]
         if (byName.length > 1) fail(EXIT.USAGE, `"${token}" is in the name of ${byName.length} sessions. Use the id.`)
         return null
     }
@@ -682,6 +718,10 @@ async function resolveSession(token) {
     if (found) return found
 
     fail(EXIT.NO_SESSION, `Session not found: ${token}`, 'List sessions with: clim sessions --all')
+}
+
+async function resolveSession(token) {
+    return (await findSession(token)).id
 }
 
 // ---------------------------------------------------------------- start-up questions
@@ -692,7 +732,7 @@ const TRUST_CURSOR = /^\s*[❯›>]\s/
 const TRUST_SETTLE_MS = 15_000
 
 /** Codex asks to update whenever a newer release exists, with "1. Update now" (a package upgrade) highlighted. */
-const CODEX_UPDATE = /Update available!/
+const CODEX_UPDATE = /^\s*(?:✨\s*)?Update available(?:!|\s+·\s+\d)/
 const CODEX_UPDATE_SKIP = /^\s*(?:[❯›>]\s*)?2\.\s*Skip\s*$/
 // Codex up to 0.163 asks "Do you trust the contents of this directory … Yes, continue", 0.164+ asks
 // "Trust this folder? … 1. Trust and continue". "Hooks need review" is deliberately not answered —
@@ -725,13 +765,17 @@ function startupAnswer(lines) {
     // Claude Code's options have no numbers, so it presses arrows for the distance between the cursor and "Yes".
     const claudeYes = lines.findIndex((line) => TRUST_YES.test(line))
     if (claudeYes >= 0) return moveTo(lines, claudeYes)
-    // Skipping installs nothing and only defers the offer; "2" picks it and closes the question.
-    if (lines.some((line) => CODEX_UPDATE.test(line)) && lines.some((line) => CODEX_UPDATE_SKIP.test(line))) return ['2']
-    if (lines.some((line) => CODEX_TRUST.test(line))) {
-        const yes = lines.findIndex((line) => CODEX_TRUST_YES.test(line))
-        if (yes >= 0) return moveTo(lines, yes)
+    const start = lines.findLastIndex(line => CODEX_UPDATE.test(line) || CODEX_TRUST.test(line))
+    if (start < 0) return null
+    const menu = lines.slice(start)
+    const footer = menu.findLast(line => line.trim())?.trim()
+    if (CODEX_UPDATE.test(menu[0])) {
+        return /^(?:Press enter to continue|enter continue · esc skip)$/i.test(footer) &&
+            menu.some(line => CODEX_UPDATE_SKIP.test(line)) ? ['2'] : null
     }
-    return null
+    if (!/^(?:Press enter to continue|enter continue · esc (?:quit|back · ⌃c quit))$/i.test(footer)) return null
+    const yes = menu.findIndex(line => CODEX_TRUST_YES.test(line))
+    return yes < 0 ? null : moveTo(menu, yes)
 }
 
 const INPUT_RULE = /^\s*─{10,}/
@@ -759,50 +803,53 @@ const PROMPT_SUBMIT_CHECKS = 3
 const PROMPT_SCREEN_LINES = 400
 const PROMPT_HEAD_CHARS = 6
 
-/**
- * Codex has no horizontal rules around its input box: the "› <text>" line is the last one, and while no work
- * lines (• or ◦) follow it the text has not been submitted yet. A long paste is folded to
- * "› [Pasted Content 1534 chars]", so that shape is matched instead of the text.
- */
-function codexPromptStuck(lines, head) {
-    let at = -1
-    for (let i = lines.length - 1; i >= 0; i--) {
-        if (/^\s*›\s*\S/.test(lines[i]) && (lines[i].includes(head) || /\[Pasted Content \d+ chars\]/.test(lines[i]))) { at = i; break }
-    }
-    if (at < 0) return false
-    return !lines.slice(at + 1).some((line) => /^\s*[•◦]\s/.test(line))
-}
-
-/**
- * True when the prompt still sits in the input box: Claude Code draws the box between the last two
- * horizontal rules, and a submitted prompt is echoed above them instead.
- */
 function promptStuckInInput(lines, prompt) {
-    const rules = lines.map((line, i) => (INPUT_RULE.test(line) ? i : -1)).filter((i) => i >= 0)
-    if (rules.length < 2) return codexPromptStuck(lines, prompt.trim().slice(0, PROMPT_HEAD_CHARS))
-    const box = lines.slice(rules[rules.length - 2] + 1, rules[rules.length - 1])
-    const head = prompt.trim().slice(0, PROMPT_HEAD_CHARS)
-    return box.some((line) => /^\s*[❯›>]\s*\S/.test(line) && line.includes(head))
+    const rules = lines.flatMap((line, i) => INPUT_RULE.test(line) ? [i] : [])
+    let box
+    if (rules.length >= 2) {
+        box = lines.slice(rules.at(-2) + 1, rules.at(-1))
+    } else {
+        const at = lines.findLastIndex(line => /^\s*›\s/.test(line))
+        if (at < 0 || lines.slice(at + 1).some(line => /^\s*[•◦]\s/.test(line))) return false
+        box = lines.slice(at)
+        const footer = box.findIndex(line => /Context \d+% left|[·|] \d+[KM]? in\b|\? for shortcuts/.test(line))
+        if (footer > 0) box = box.slice(0, footer)
+    }
+    if (!/^\s*[❯›>]\s/.test(box[0])) return false
+    const compact = text => text.normalize('NFC').replace(/\s+/g, '')
+    const draft = compact(box.join('').replace(/^\s*[❯›>]/, ''))
+    if (!draft) return false
+    const expected = compact(prompt)
+    if (draft === expected) return true
+    const fold = /^\[PastedContent(\d+)chars\]$/.exec(draft)
+    const delivered = prompt.replace(/\r\n/g, '\n')
+    if (fold && [delivered.length, [...delivered].length, [...delivered.trim()].length].includes(Number(fold[1]))) return true
+    if (draft.includes(expected) || draft.includes('[PastedContent') || draft.startsWith(expected.slice(0, PROMPT_HEAD_CHARS))) {
+        fail(EXIT.OTHER_TEXT, 'The input box differs from the message. No Enter sent.')
+    }
+    return false
 }
 
 /** 'started' · 'retried' (sent Enter again, then it started) · 'unconfirmed' (could not tell — read the screen) */
-async function ensurePromptSubmitted(id, prompt) {
+async function ensurePromptSubmitted(id, prompt, input) {
     let retried = false
+    let stuck = false
     for (let check = 0; check < PROMPT_SUBMIT_CHECKS; check++) {
         await sleep(PROMPT_SETTLE_MS)
         const session = await api('GET', `/v1/sessions/${id}`)
-        const screen = await api('GET', `/v1/sessions/${id}/output?lines=${PROMPT_SCREEN_LINES}`)
+        const screen = await api('GET', `/v1/sessions/${id}/output?lines=${PROMPT_SCREEN_LINES}&controlledOnly=1`)
         // Do not stop at busy alone — under load the state can flicker to busy while the text is still in the box.
-        if (promptStuckInInput(screen.lines ?? [], prompt)) {
-            if (!retried && !session.awaitingInput) {
-                await api('POST', `/v1/sessions/${id}/input`, { keys: ['enter'] })
+        stuck = promptStuckInInput(screen.lines ?? [], prompt)
+        if (stuck) {
+            if (!retried && !session.awaitingInput && !screen.session?.awaitingInput) {
+                await input({ keys: ['enter'] })
                 retried = true
             }
             continue
         }
         if (!session.awaitingInput && session.state === 'busy') return retried ? 'retried' : 'started'
     }
-    return 'unconfirmed'
+    return stuck ? 'stuck' : 'unconfirmed'
 }
 
 /**
@@ -810,13 +857,15 @@ async function ensurePromptSubmitted(id, prompt) {
  * sees "sent". Results: 'submitted' (not in the input box) · 'retried' (it was stuck, Enter sent again) ·
  * 'busy' (the session is working, so it may be queued — left alone).
  */
-async function ensureSendSubmitted(id, text) {
+async function ensureSendSubmitted(id, text, input) {
     await sleep(PROMPT_SETTLE_MS)
     const session = await api('GET', `/v1/sessions/${id}`)
+    if (session.awaitingInput) fail(EXIT.AWAITING, 'A question appeared. Check the screen before answering.')
     if (session.state === 'busy') return 'busy'
-    const screen = await api('GET', `/v1/sessions/${id}/output?lines=${PROMPT_SCREEN_LINES}`)
+    const screen = await api('GET', `/v1/sessions/${id}/output?lines=${PROMPT_SCREEN_LINES}&controlledOnly=1`)
     if (!promptStuckInInput(screen.lines ?? [], text)) return 'submitted'
-    await api('POST', `/v1/sessions/${id}/input`, { keys: ['enter'] })
+    if (screen.session?.awaitingInput) fail(EXIT.AWAITING, 'A question appeared. Check the screen before answering.')
+    await input({ keys: ['enter'] })
     return 'retried'
 }
 
@@ -842,12 +891,26 @@ function sentTextVisible(lines, text) {
     return [...screen.matchAll(CODEX_FOLDED_SQUEEZED)].some((m) => lengths.has(Number(m[1])))
 }
 
-/** The one line `send --file` types. The body stays in the file, so input box length and paste folding do not matter. */
-function filePointer(file) {
+const REMOTE_TEXT_LIMIT = 100_000
+function fileText(file, remote, id, asJson) {
     const target = resolve(file)
     const stat = existsSync(target) ? statSync(target) : null
     if (!stat?.isFile()) fail(EXIT.USAGE, `--file is not a file: ${target}`)
     if (stat.size === 0) fail(EXIT.USAGE, `--file is empty: ${target}`)
+    if (remote) {
+        function tooLarge() {
+            if (!id) fail(EXIT.USAGE, 'The remote prompt exceeds the input limit.')
+            if (asJson) process.stdout.write(json({ id, sent: false, submitCheck: 'tooLarge' }))
+            fail(EXIT.PROMPT_NOT_SENT, `Remote file exceeds the ${REMOTE_TEXT_LIMIT} character input limit.`)
+        }
+        if (stat.size > 3 * REMOTE_TEXT_LIMIT) tooLarge()
+        let text
+        try { text = new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(target)) }
+        catch { fail(EXIT.USAGE, 'Remote instructions must be a readable UTF-8 file.') }
+        if (text.length > REMOTE_TEXT_LIMIT || text.normalize('NFC').length > REMOTE_TEXT_LIMIT) tooLarge()
+        if (!text.trim() || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(text)) fail(EXIT.USAGE, 'Use nonempty text without terminal controls.')
+        return text
+    }
     return `Full instructions are in ${target} — read it to the end and carry it out.`
 }
 
@@ -856,33 +919,33 @@ function filePointer(file) {
  * (cursor on "No, exit"), Codex's update offer (cursor on "Update now") and Codex's folder trust.
  * Returns whether trust was answered and whether a usable start-up screen was seen.
  */
-async function answerFolderTrust(id, { waitForStartup = false, noTrust = false } = {}) {
+async function answerFolderTrust(id, input, { waitForStartup = false, noTrust = false } = {}) {
     let answered = 0
     const renderDeadline = Date.now() + STARTUP_RENDER_MS
     for (let round = 0; round < STARTUP_ROUNDS; round++) {
-        let screen = await api('GET', `/v1/sessions/${id}/output?lines=60`)
+        let screen = await api('GET', `/v1/sessions/${id}/output?lines=60&controlledOnly=1`)
         // The open response may be a bare shell or a half-drawn menu. Wait for a question we can answer, or the input box.
         while (waitForStartup && !startupReady(screen) &&
             Date.now() < renderDeadline) {
             await sleep(STARTUP_POLL_MS)
-            screen = await api('GET', `/v1/sessions/${id}/output?lines=60`)
+            screen = await api('GET', `/v1/sessions/${id}/output?lines=60&controlledOnly=1`)
         }
         const keys = startupAnswer(screen.lines)
         if (!keys || noTrust) return { trusted: answered > 0 && !keys, ready: startupReady(screen) }
-        await api('POST', `/v1/sessions/${id}/input`, { keys })
+        await input({ keys })
         answered++
         // Wait for the question to go; Codex may put the next one up right after.
         const deadline = Date.now() + TRUST_SETTLE_MS
         let after = screen.lines
         while (Date.now() < deadline) {
             await sleep(500)
-            after = (await api('GET', `/v1/sessions/${id}/output?lines=60`)).lines
+            after = (await api('GET', `/v1/sessions/${id}/output?lines=60&controlledOnly=1`)).lines
             const next = startupAnswer(after)
             if (!next || next.join() !== keys.join()) break
         }
         await sleep(1_000)
     }
-    const final = await api('GET', `/v1/sessions/${id}/output?lines=60`)
+    const final = await api('GET', `/v1/sessions/${id}/output?lines=60&controlledOnly=1`)
     return {
         trusted: answered > 0 && startupAnswer(final.lines) === null,
         ready: startupReady(final)
@@ -950,10 +1013,44 @@ function cronRunLine(r) {
 }
 
 function cronLine(c) {
-    const target = c.mode === 'attach' ? `loop ${c.loopProjectId ?? '?'}` : `${c.template ? `template ${c.template}` : c.agent ?? '?'} @ ${c.cwd ?? '?'}`
+    const target = c.mode === 'bot' ? `bot ${c.bot}` : c.mode === 'attach' ? `loop ${c.loopProjectId ?? '?'}` : `${c.template ? `template ${c.template}` : c.agent ?? '?'} @ ${c.cwd ?? '?'}`
     const state = c.enabled ? `next ${clock(c.nextRunAt)}` : 'off'
     const problem = c.problem ? `  ⚠ ${c.problem}` : ''
-    return `${c.id.slice(0, 8)}  ${c.name}  [${c.schedule}]  ${state} · ${target} · by ${c.createdBy}${problem}`
+    return `${c.id.slice(0, 8)}  ${c.name}  [${c.schedule}]  ${state} · ${target} · by ${c.createdBy}${c.ownerBot ? ` · belongs to ${c.ownerBot}` : ''}${problem}`
+}
+
+async function exactCron(id) {
+    const { cron } = await api('GET', cronUrl(id))
+    if (cron?.id !== id) fail(EXIT.NO_SESSION, 'Use the full job id.')
+    return cron
+}
+
+async function cronExpectation(id) {
+    const { updatedAt, bot, lastRun } = await exactCron(id)
+    if (!Number.isSafeInteger(updatedAt) || !bot || !lastRun?.id || !lastRun.sessionId) {
+        fail(EXIT.CRON_CHANGED, 'Cannot verify the last bot run.')
+    }
+    const current = await api('GET', `/v1/sessions/${encodeURIComponent(lastRun.sessionId)}`)
+    const { controlledBy, connectedAt } = current
+    if (current.id !== lastRun.sessionId || current.bot !== bot || current.role !== 'lead' ||
+        !current.aiControlled || !controlledBy || !connectedAt) fail(EXIT.CRON_CHANGED, 'Cannot verify control of the previous session.')
+    return { updatedAt, bot, lastRunId: lastRun.id, sessionId: current.id, controlledBy, connectedAt }
+}
+
+async function runExpectedCron(id, raw) {
+    let expect
+    try { expect = JSON.parse(raw) } catch { fail(EXIT.USAGE, '--expect requires JSON.') }
+    if (!expect || typeof expect !== 'object' || Array.isArray(expect)) fail(EXIT.USAGE, '--expect requires an object.')
+    if (!await supports('cron-run-expect')) fail(EXIT.CRON_EXPECT_UNSUPPORTED, 'Conditional runs unavailable. No run requested.')
+    await exactCron(id)
+    const result = await api('POST', `${cronUrl(id)}/run`, { expect }, {
+        onRefused(error) {
+            if (error.code === 'cron_changed') fail(EXIT.CRON_CHANGED, 'Conditions changed. Do not retry unconditionally.',
+                error.typed && 'Leave the draft in place for the user.')
+        }
+    })
+    process.stdout.write(json(result))
+    if (result.run.status !== 'started') process.exitCode = 1
 }
 
 function printCron(c) {
@@ -972,10 +1069,15 @@ function cronBody(flags) {
     if (flags.template !== undefined) body.template = String(flags.template)
     if (flags.cwd !== undefined) body.cwd = resolve(String(flags.cwd).replace(/^~(?=$|\/)/, homedir()))
     if (flags.loop !== undefined) body.loopProjectId = String(flags.loop)
+    if (flags['owner-bot'] !== undefined) {
+        const owner = flags['owner-bot'].trim()
+        if (!owner || body.mode === 'bot') fail(EXIT.USAGE, 'Use --owner-bot <name>|none with new or attach jobs.')
+        body.ownerBot = owner === 'none' ? null : owner
+    }
     if (flags.prompt !== undefined) body.prompt = String(flags.prompt)
     if (flags.missed !== undefined || flags.within !== undefined) {
         body.missed = {
-            policy: String(flags.missed ?? 'once'),
+            ...(flags.missed !== undefined ? { policy: String(flags.missed) } : {}),
             ...(flags.within !== undefined ? { withinMinutes: Number(flags.within) } : {})
         }
     }
@@ -1038,7 +1140,20 @@ function noticeRowLabel(row) {
     return `waiting · ${NOTICE_WAIT_WORDS[row.reason] ?? row.reason ?? 'soon'}`
 }
 
+function memoPages(session) {
+    const pages = Array.isArray(session.memoPages) ? session.memoPages : [session.memo ?? '']
+    return pages.map((text, i) => ({ page: i + 1, text })).filter(p => p.text?.trim())
+}
+
 const commands = {
+    async memo(positional, flags) {
+        const id = await resolveSession(positional[0])
+        const current = await api('GET', `/v1/sessions/${id}`)
+        const pages = memoPages(current)
+        if (flags.json) return process.stdout.write(json({ id, name: current.name, pages }))
+        process.stdout.write((pages.map(p => `--- Page ${p.page}\n${p.text}`).join('\n') || 'No memo.') + '\n')
+    },
+
     async policy(_positional, flags) {
         const text = sessionPolicy(flags.template ?? flags.command)
         if (!text) {
@@ -1114,6 +1229,7 @@ const commands = {
     },
 
     async open(positional, flags) {
+        if (positional.length > 1) fail(EXIT.USAGE, 'Open one folder. Quote paths with spaces.')
         const folder = positional[0]
         if (!folder && !flags.workspace) fail(EXIT.USAGE, 'A folder path or --workspace <id> is required.')
         // Both would leave it unclear what to start. Say how to fix it: a habit of adding --template to --command is common.
@@ -1165,6 +1281,10 @@ const commands = {
         }
         const kind = agentOf(flags.command ?? '')
 
+        if (flags['prompt-file'] !== undefined) {
+            if (flags.prompt !== undefined) fail(EXIT.USAGE, 'Use either --prompt or --prompt-file.')
+            flags.prompt = fileText(flags['prompt-file'], remoteHost || forwardHost)
+        }
         const body = {
             ...(folder ? { path: folder.startsWith('~') ? join(homedir(), folder.slice(1)) : folder } : {}),
             ...(flags.workspace ? { workspaceId: flags.workspace } : {}),
@@ -1182,11 +1302,17 @@ const commands = {
             ...(remoteHost ? { host: remoteHost } : {}),
             ...(remoteHost && flags['remote-cwd'] !== undefined ? { remoteCwd: String(flags['remote-cwd']) } : {})
         }
+        if ((remoteHost || forwardHost) && body.prompt?.length > REMOTE_TEXT_LIMIT) {
+            fail(EXIT.USAGE, 'The remote prompt including session policy exceeds the input limit.')
+        }
         // The first prompt is sent after the program starts, so the app holds the response longer.
         // A directly given agent command may start in a shell, so its prompt is typed by clim once the start-up screen is confirmed.
         const openBody = { ...body }
         // A remote session is the exception: the app types its first prompt once the agent's input box shows on the host.
-        if (kind && body.command && body.prompt && !remoteHost) delete openBody.prompt
+        const nativePrompt = kind === 'claude' && body.prompt && !remoteHost && !forwardHost &&
+            !/^\s*[/!]/.test(body.prompt) && await supports('first-prompt-in-command:claude')
+        if (kind && body.command && body.prompt && !remoteHost && !nativePrompt) delete openBody.prompt
+        if (openBody.prompt) openBody.refuseDraft = true
         const result = await api('POST', '/v1/sessions', openBody, { timeoutMs: flags.prompt ? 120_000 : 40_000 })
 
         if (group) {
@@ -1201,30 +1327,59 @@ const commands = {
         // "No, exit", so a single Enter quits the agent. You opened the session to work in this folder,
         // so clim picks "Yes, I trust this folder" and then sends the first prompt the app held back.
         let trusted = false
-        if (result.session.awaitingInput || body.prompt) {
-            const startup = await answerFolderTrust(result.session.id, { waitForStartup: Boolean(body.prompt), noTrust: Boolean(flags['no-trust']) })
+        const id = result.session.id
+        function refused(error) {
+            const uncertain = error.written === true || (error.code === 'no_foreground' && error.written !== false)
+            const exit = error.code === 'disconnected' ? EXIT.NO_SESSION
+                : error.code === 'input_busy' ? EXIT.OTHER_TEXT
+                : error.code === 'awaiting_input' ? EXIT.AWAITING
+                : uncertain ? EXIT.NOT_SUBMITTED : EXIT.PROMPT_NOT_SENT
+            if (flags.json) process.stdout.write(json({ ...result, trustedFolder: trusted, promptSent: uncertain ? null : false, promptRefused: error }))
+            fail(exit, `${error.code}: session ${id} is open. Do not reopen, resend or press Enter.`)
+        }
+        if (result.promptRefused) refused(result.promptRefused)
+        const input = async (data) => api('POST', `/v1/sessions/${id}/input`, {
+            ...data, ...await agentOnly(), controlledOnly: true
+        }, { onRefused: refused })
+        if (body.prompt && result.terminalStarted === false) refused({ code: 'not_started', written: false })
+        if (body.prompt && !result.promptSent && !result.promptPending && /agent ended before taking it/.test(result.note)) {
+            refused({ code: 'no_foreground', written: false })
+        }
+        if (nativePrompt && !result.promptSent && !result.promptPending && !result.session.awaitingInput) {
+            refused({ code: 'not_started', written: false })
+        }
+        const pending = result.promptPending || (nativePrompt && !result.promptSent)
+        if ((result.session.awaitingInput && !result.promptSent) || (body.prompt && !nativePrompt && !pending)) {
+            const startup = await answerFolderTrust(id, input, { waitForStartup: Boolean(body.prompt), noTrust: Boolean(flags['no-trust']) })
             trusted = startup.trusted
             // Blocked by a start-up question: the app's promptSent may only be a record of typing into the shell.
-            if (trusted) result.promptSent = false
+            if (trusted && !nativePrompt && !pending) result.promptSent = false
             result.session = await api('GET', `/v1/sessions/${result.session.id}`)
-            if (body.prompt && !startup.ready) {
+            if (body.prompt && !startup.ready && !pending && !nativePrompt) {
                 result.promptSent = false
-                result.note = 'Could not confirm the start-up screen, so the first prompt was not sent — read it with clim read and send it with clim send'
+                result.note = 'Could not confirm the start-up screen. Check this session before sending anything.'
+                process.exitCode = EXIT.PROMPT_NOT_SENT
             }
-            if (body.prompt && startup.ready && !result.promptSent && !result.session.awaitingInput) {
+            if (body.prompt && !pending && !nativePrompt && startup.ready && !result.promptSent && !result.session.awaitingInput) {
                 await api('POST', `/v1/sessions/${result.session.id}/wait`, { timeoutMs: 60_000, quietMs: 2_000 }, { timeoutMs: 70_000 })
-                const screen = await api('GET', `/v1/sessions/${result.session.id}/output?lines=${PROMPT_SCREEN_LINES}`)
+                const screen = await api('GET', `/v1/sessions/${result.session.id}/output?lines=${PROMPT_SCREEN_LINES}&controlledOnly=1`)
                 // If the text is already in the input box, only Enter is needed — typing it again would double it.
-                const input = promptStuckInInput(screen.lines ?? [], body.prompt) ? { keys: ['enter'] } : { text: body.prompt }
-                await api('POST', `/v1/sessions/${result.session.id}/input`, input)
+                if (screen.session?.awaitingInput) refused({ code: 'awaiting_input', written: false })
+                await input(promptStuckInInput(screen.lines ?? [], body.prompt)
+                    ? { keys: ['enter'] } : { text: body.prompt, refuseDraft: true })
                 result.promptSent = true
                 delete result.note
                 result.session = await api('GET', `/v1/sessions/${result.session.id}`)
             }
         }
+        if (pending) {
+            result.note = 'The app may still deliver this prompt. Check the existing session. Do not resend it.'
+            process.exitCode = EXIT.NOT_SUBMITTED
+        }
         let promptCheck = null
-        if (body.prompt && result.promptSent && !result.session.awaitingInput && !flags['no-submit-check']) {
-            promptCheck = await ensurePromptSubmitted(result.session.id, body.prompt)
+        if (!nativePrompt && !pending && body.prompt && result.promptSent && !result.session.awaitingInput && !flags['no-submit-check']) {
+            promptCheck = await ensurePromptSubmitted(id, body.prompt, input)
+            if (promptCheck === 'stuck') process.exitCode = EXIT.NOT_SUBMITTED
             result.session = await api('GET', `/v1/sessions/${result.session.id}`)
         }
         if (flags.json) {
@@ -1237,7 +1392,7 @@ const commands = {
         if (result.createdWorkspace) extra.push('  registered the folder as a new workspace')
         if (trusted) extra.push('  answered the start-up questions (folder trust, skipped the Codex update offer)')
         if (result.terminalStarted === false) extra.push('  ! terminal not started — is the app window open?')
-        const checkLabel = { started: '· started', retried: '· was stuck in the input box, sent Enter again → started', unconfirmed: '· could not confirm it started — check with clim read' }
+        const checkLabel = { stuck: '· text still in the input box', started: '· started', retried: '· was stuck in the input box, sent Enter again → started', unconfirmed: '· could not confirm it started — check with clim read' }
         if (flags.prompt) extra.push(`  first prompt ${result.promptSent ? 'sent' : 'NOT sent'} ${promptCheck ? checkLabel[promptCheck] : ''}`.trimEnd())
         const remote = result.session.remote
         if (remote?.host) extra.push(`  remote   ${remote.host}:${remote.cwd ?? '~'}`)
@@ -1246,38 +1401,81 @@ const commands = {
         if (result.note) extra.push(`  ! ${result.note}`)
         printSession(result.session, extra)
         if (result.session.awaitingInput) {
-            process.stdout.write('\nRead the screen (clim read) and answer with keys: clim send <session> --keys down,enter\n')
+            process.stdout.write('\nRead the screen (clim read) and answer with keys: clim send <session> --agent-only --keys down,enter\n')
             process.exit(EXIT.AWAITING)
         }
     },
 
     async send(positional, flags) {
-        const id = await resolveSession(positional[0])
+        const target = await findSession(positional[0])
+        const id = target.id
         const keys = flags.keys ? String(flags.keys).split(',').map((k) => k.trim()).filter(Boolean) : undefined
-        if (flags.file && (positional.length > 1 || keys)) fail(EXIT.USAGE, '--file cannot be combined with text or --keys — keep the body in the file.')
-        const text = flags.file ? filePointer(flags.file) : positional.slice(1).join(' ')
+        if (flags.file !== undefined && (!flags.file || positional.length > 1 || keys)) fail(EXIT.USAGE, '--file cannot be combined with text or --keys — keep the body in the file.')
+        const text = (flags.file ? fileText(flags.file, forwardHost || target.remote?.host, id, flags.json) : positional.slice(1).join(' ')).normalize('NFC')
         if (!text && !keys) fail(EXIT.USAGE, 'Nothing to send: give text, --file or --keys.')
 
-        await api('POST', `/v1/sessions/${id}/input`, {
+        const guard = flags['agent-only'] ? await agentOnly() : {}
+        if (flags['agent-only'] && !guard.requireAgent) {
+            process.stderr.write('Agent check unavailable. This app receives ordinary input.\n')
+        }
+        let sent = false
+        function refused(error) {
+            const { code, written } = error
+            if (code === 'input_busy') {
+                if (flags.json) process.stdout.write(json({ id, sent: false, submitCheck: 'otherText' }))
+                fail(EXIT.OTHER_TEXT, 'An unsent draft was left untouched.')
+            }
+            if (code === 'disconnected') {
+                const typed = sent || written === true
+                if (flags.json) process.stdout.write(json({ id, sent: typed, submitCheck: 'disconnected', ...(typed ? { submitted: flags['no-submit'] ? false : null } : {}) }))
+                fail(EXIT.NO_SESSION, 'AI control was released. Stop here and do not resend.')
+            }
+            if (code !== 'no_foreground' && code !== 'agent_starting') return
+            const reason = code === 'no_foreground' ? 'Only a shell is in front.' : 'The agent is starting.'
+            const unsent = !sent && written === false
+            if (unsent && flags.json) process.stdout.write(json({ id, sent: false, submitCheck: 'notReady' }))
+            fail(unsent ? EXIT.PROMPT_NOT_SENT : EXIT.NOT_SUBMITTED,
+                `${code}: ${reason} Do not resend or press Enter. Inspect the session with clim read ${id.slice(0, 8)}.`)
+        }
+        const input = (data) => api('POST', `/v1/sessions/${id}/input`, {
+            ...data, ...guard, ...(sent ? { controlledOnly: true } : {})
+        }, { onRefused: refused })
+        const response = await input({
             ...(text ? { text } : {}),
+            ...(text && !flags.force ? { refuseDraft: true } : {}),
             ...(keys ? { keys } : {}),
             ...(flags['no-submit'] ? { submit: false } : {}),
             ...(flags.force ? { force: true } : {})
         })
 
+        sent = true
         const shouldCheck = text && !keys && !flags['no-submit'] && !flags['no-submit-check']
-        const submitCheck = shouldCheck ? await ensureSendSubmitted(id, text) : null
+        const submitCheck = shouldCheck ? await ensureSendSubmitted(id, text, input) : null
 
         // The input-box re-send (submitCheck) stays as it is; whether the start of the text is on screen is checked separately.
         // If Enter was re-sent or nothing waited yet, wait once more for the screen to settle.
         let visible = null
+        let submissionLines = []
         if (text && !keys && !flags['no-submit-check']) {
             if (submitCheck === null || submitCheck === 'retried') await sleep(PROMPT_SETTLE_MS)
-            const screen = await api('GET', `/v1/sessions/${id}/output?mode=tail&lines=${SEND_VERIFY_LINES}`)
-            visible = sentTextVisible(screen.lines ?? [], text)
+            const screen = await api('GET', `/v1/sessions/${id}/output?mode=tail&lines=${SEND_VERIFY_LINES}&controlledOnly=1`)
+            submissionLines = screen.lines ?? []
+            visible = sentTextVisible(submissionLines, text)
         }
 
-        const extra = { ...(submitCheck ? { submitCheck } : {}), ...(visible !== null ? { visible } : {}) }
+        const leftInBox = !flags['no-submit'] && response?.submitted === false && submitCheck !== 'retried'
+        if (leftInBox) {
+            process.stderr.write('The app did not confirm submission. Check the input box before continuing.\n')
+            if (shouldCheck) {
+                if (flags.json) process.stdout.write(json({ id, sent, submitted: false, submitCheck: 'unconfirmed' }))
+                process.exit(EXIT.NOT_SUBMITTED)
+            }
+        }
+        if (submitCheck === 'retried' && promptStuckInInput(submissionLines, text)) {
+            if (flags.json) process.stdout.write(json({ id, sent: false, submitCheck: 'stuck' }))
+            fail(EXIT.NOT_SUBMITTED, 'The text is still in the input box. Do not resend it.')
+        }
+        const extra = { ...(leftInBox ? { submitted: false } : {}), ...(submitCheck ? { submitCheck } : {}), ...(visible !== null ? { visible } : {}) }
         if (flags.wait === undefined || visible === false) {
             if (flags.json) process.stdout.write(json({ id, sent: true, ...extra }))
             else process.stdout.write(`sent: ${id.slice(0, 8)}${submitCheck === 'retried' ? ' (it stayed in the input box, so Enter was sent again)' : ''}\n`)
@@ -1428,15 +1626,24 @@ const commands = {
     },
 
     async close(positional, flags) {
+        if (positional.length !== 1) fail(EXIT.USAGE, 'Close one session at a time.')
         const id = await resolveSession(positional[0])
         // Work can continue after the agent says it is done (a wrap-up commit or PR) — closing a busy session loses it.
         const current = await api('GET', `/v1/sessions/${id}`)
+        if (current.awaitingInput && !flags.force) fail(EXIT.AWAITING, 'A question is waiting. The session stays open.')
+        if (current.remote && current.state === 'starting' && !flags.force) fail(EXIT.TIMEOUT, 'Wait for the remote session to connect before closing it.')
         if (current.state === 'busy' && !flags.force) {
             fail(EXIT.TIMEOUT, `The session is busy, so it was not closed: ${id.slice(0, 8)}`, 'Wait for it to finish (clim wait) and close it then, or add --force only if you really want to discard its work.')
         }
+        if (memoPages(current).length && !flags['ignore-memo']) {
+            fail(EXIT.MEMO, `Session has a memo. Read it with clim memo ${id.slice(0, 8)} before closing with --ignore-memo.`)
+        }
         // Resolve the heir first — if it cannot be found we stop here and close nothing.
         const heir = flags['hand-to'] !== undefined ? await resolveSession(String(flags['hand-to'])) : undefined
-        const result = await api('DELETE', `/v1/sessions/${id}${heir ? `?handTo=${encodeURIComponent(heir)}` : ''}`)
+        const query = new URLSearchParams()
+        if (heir) query.set('handTo', heir)
+        if (!flags.force) query.set('refuseDraft', '1')
+        const result = await api('DELETE', `/v1/sessions/${id}${query.size ? `?${query}` : ''}`)
         if (flags.json) return process.stdout.write(json(result))
         process.stdout.write(`closed: ${id.slice(0, 8)}${heir ? ` · handed ${result.handedOver ?? 0} Related pairs to ${heir.slice(0, 8)}` : ''}\n`)
     },
@@ -1502,7 +1709,10 @@ const commands = {
     },
 
     async relations(positional, flags) {
-        const id = await resolveSession(positional[0])
+        const id = positional[0] === 'current'
+            ? !forwardHost && process.env.CLIMANAGER_SESSION_ID
+            : await resolveSession(positional[0])
+        if (!id) fail(EXIT.USAGE, 'Pass a session id outside the current local terminal.')
         const result = await api('GET', `/v1/sessions/${id}/relations`)
         if (flags.json) return process.stdout.write(json(result))
         if (result.relations.length === 0) return process.stdout.write('No Related pairs.\n')
@@ -1526,14 +1736,16 @@ const commands = {
             if (flags.json) return process.stdout.write(json(result))
             const c = result.check ?? {}
             const h = result.host ?? {}
-            const ver = (v) => (v ? String(v) : 'none')
+            const incomplete = c.incomplete === true
+            const ver = (v) => v ? String(v) : incomplete && v === undefined ? 'not checked' : 'none'
             const login = c.claudeLogin === 'logged-in' ? `yes${c.claudeAuthMethod ? ` (${c.claudeAuthMethod})` : ''}`
                 : c.claudeLogin === 'logged-out' ? 'no (over ssh the macOS keychain is locked — use a token file)' : '?'
             const lines = [
                 `host ${h.name ?? name}  (${h.target ?? h.destination ?? '?'})`,
                 `  connected ${c.connected ? 'yes' : `no${c.error ? ` — ${c.error}` : ''}`}`,
-                ...(c.connected && c.cliManager !== undefined
-                    ? [`  CLI Manager ${c.cliManager === null ? 'none' : `${c.cliManager} · ${CLI_MANAGER_SESSIONS_TEXT[c.cliManagerSessions] ?? CLI_MANAGER_SESSIONS_TEXT.unknown}`}`]
+                ...(incomplete ? ['  Incomplete response. Check this host again later.'] : []),
+                ...(c.connected && (incomplete || c.cliManager !== undefined)
+                    ? [`  CLI Manager ${c.cliManager == null ? ver(c.cliManager) : `${c.cliManager} · ${CLI_MANAGER_SESSIONS_TEXT[c.cliManagerSessions] ?? CLI_MANAGER_SESSIONS_TEXT.unknown}`}`]
                     : []),
                 ...(c.connected ? [
                     `  tmux      ${ver(c.tmux)}`,
@@ -1547,7 +1759,7 @@ const commands = {
                 ...(c.tookMs !== undefined ? [`  took      ${c.tookMs}ms`] : [])
             ]
             process.stdout.write(lines.join('\n') + '\n')
-            if (!c.connected) process.exitCode = 1
+            if (!c.connected || incomplete) process.exitCode = 1
             return
         }
         if (sub === 'add') {
@@ -1642,6 +1854,86 @@ const commands = {
         }
     },
 
+    async bots(_positional, flags) {
+        const result = await apiNewer('GET', '/v1/bots', [1, 53, 0])
+        if (flags.json) return process.stdout.write(json(result))
+        for (const b of result.bots) process.stdout.write(`${b.name}  ${b.openItems} open · ${b.needsYou} need you\n`)
+        if (!result.bots.length) process.stdout.write('No bots.\n')
+    },
+
+    async loops(_positional, flags) {
+        const result = await apiNewer('GET', '/v1/loops', [1, 40, 0])
+        if (flags.json) return process.stdout.write(json(result))
+        for (const p of result.projects) process.stdout.write(`${p.id}  ${p.name}  ${p.status ?? 'inactive'}  ${p.problem ?? ''}\n`)
+        if (!result.projects.length) process.stdout.write('No Loop projects.\n')
+    },
+
+    async loop(positional, flags) {
+        const [action, ref] = positional
+        if (positional.length !== 2 || !ref || !['new', 'start', 'restart', 'rm'].includes(action)) {
+            fail(EXIT.USAGE, 'clim loop new|start|restart|rm <project>')
+        }
+        if (action === 'rm' && flags.prompt !== undefined) fail(EXIT.USAGE, 'loop rm takes no prompt.')
+        const url = `/v1/loops/${encodeURIComponent(ref)}`
+        const body = flags.prompt === undefined ? {} : { prompt: flags.prompt }
+        const result = action === 'rm' ? await api('DELETE', url)
+            : action === 'new' ? await api('POST', '/v1/loops', { project: ref, ...body })
+            : await api('POST', `${url}/${action}`, body)
+        if (flags.json) return process.stdout.write(json(result))
+        if (action === 'rm') return process.stdout.write(`Removed from Loop: ${ref}\n`)
+        const { loop } = result
+        process.stdout.write(`${loop.id}  ${loop.name}  ${loop.problem ?? loop.status}\n`)
+    },
+
+    async 'quick-replies'(positional, flags) {
+        const [action = 'list', ref] = positional
+        const allowed = { list: [], add: ['color', 'at'], edit: ['text', 'color', 'at'], rm: [] }
+        if (!Object.hasOwn(allowed, action) || positional.length > 2 || (action === 'list' ? ref !== undefined : !ref?.trim()) ||
+            Object.keys(flags).some(k => k !== 'json' && !allowed[action].includes(k))) {
+            fail(EXIT.USAGE, 'clim quick-replies [list | add "<text>" | edit <id|text> | rm <id|text>]')
+        }
+        const body = {}
+        if (action === 'add' || flags.text !== undefined) body.text = flags.text ?? ref
+        if (flags.color !== undefined) body.color = flags.color === 'none' ? null : flags.color
+        if (flags.at !== undefined) {
+            if (!/^[1-9]\d*$/.test(flags.at)) fail(EXIT.USAGE, '--at counts positions from 1.')
+            body.index = Number(flags.at) - 1
+        }
+        if (action === 'edit' && !Object.keys(body).length) fail(EXIT.USAGE, 'Give --text, --color or --at.')
+        const url = '/v1/quick-replies'
+        let result = action === 'add' ? await api('POST', url, body) : await api('GET', url)
+        if (action === 'edit' || action === 'rm') {
+            const reply = result.quickReplies.find(r => r.id === ref) ?? result.quickReplies.find(r => r.text === ref.trim())
+            if (!reply) fail(1, 'No such quick reply.')
+            const item = `${url}/${encodeURIComponent(reply.id)}`
+            result = action === 'edit' ? await api('PATCH', item, body) : await api('DELETE', item)
+        }
+        if (flags.json) return process.stdout.write(json(result))
+        result.quickReplies.forEach((r, i) => process.stdout.write(`${i + 1}  ${r.id}  ${r.text}  ${r.color ?? ''}\n`))
+    },
+
+    async shortcuts(positional, flags) {
+        const [action = 'list', key, chord] = positional
+        const size = { list: 1, set: 3, reset: 2 }
+        if (!Object.hasOwn(size, action) || (positional.length && positional.length !== size[action]) ||
+            Object.keys(flags).some(k => k !== 'json')) fail(EXIT.USAGE, 'clim shortcuts [list | set <action> <keys> | reset <action>]')
+        const url = '/v1/keyboard-shortcuts'
+        let result
+        if (action === 'list') result = await api('GET', url)
+        else if (action === 'reset') result = await api('DELETE', `${url}/${encodeURIComponent(key)}`)
+        else {
+            const match = /^(.*)\+(.+)$/.exec(chord)
+            if (!match && chord !== 'none') fail(EXIT.USAGE, 'Use a shortcut such as mod+shift+u, or none.')
+            const body = match ? { modifiers: match[1].toLowerCase().split('+'), code: match[2] } : { modifiers: [], code: '' }
+            result = await api('PATCH', `${url}/${encodeURIComponent(key)}`, body)
+        }
+        if (flags.json) return process.stdout.write(json(result))
+        for (const s of result.shortcuts ?? [result.shortcut]) {
+            const keys = s.binding ? [...s.binding.modifiers, s.binding.code].join('+') : 'none'
+            process.stdout.write(`${s.action}  ${keys}  ${s.label}\n`)
+        }
+    },
+
     async notices(positional, flags) {
         const session = flags.session ? await resolveSession(String(flags.session)) : process.env.CLIMANAGER_SESSION_ID
         if (!session) fail(EXIT.USAGE, 'Which session\'s notices? Outside a CLI Manager terminal pass --session <session>.', 'All notices: clim notice list.')
@@ -1659,7 +1951,14 @@ const commands = {
             const lengths = [flags.days !== undefined, flags.until !== undefined, flags['until-released'] === true].filter(Boolean).length
             if (lengths > 1) fail(EXIT.USAGE, 'Give only one of --days, --until, --until-released.')
             const body = { text, to: await noticeTarget(flags), ...noticeLength(flags) }
-            const result = await apiNewer('POST', '/v1/notices', NOTICES_MIN_APP, body)
+            if (flags.mac) {
+                const names = noticeList(flags.mac)
+                if (!names.length || (names.length > 1 && names.some(n => ['all', 'this'].includes(n)))) {
+                    fail(EXIT.USAGE, 'Give --mac this, --mac all, or one or more Mac names.')
+                }
+                body.macs = ['this', 'all'].includes(names[0]) ? names[0] : names
+            }
+            const result = await apiNewer('POST', '/v1/notices', flags.mac ? [1, 61, 0] : NOTICES_MIN_APP, body)
             if (flags.json) return process.stdout.write(json(result))
             const n = result.notice
             const agents = n.sessions.filter((s) => s.state !== 'skipped').length
@@ -1850,7 +2149,13 @@ const commands = {
 
     async cron(positional, flags) {
         const [action, ...args] = positional
-        const usage = 'clim cron new|show|edit|run|runs|pause|resume|rm — see clim --help.'
+        if (args.length > 1) fail(EXIT.USAGE, 'Give one job. Quote names with spaces.')
+        if (flags.expect !== undefined && action !== 'run') fail(EXIT.USAGE, '--expect is for cron run.')
+        if (flags['owner-bot'] !== undefined) {
+            if (!['new', 'edit'].includes(action)) fail(EXIT.USAGE, '--owner-bot is for cron new or edit.')
+            if (!await supports('cron-owner-bot')) fail(1, 'Job ownership requires CLI Manager 1.63+.')
+        }
+        const usage = 'clim cron new|show|edit|expect|run|runs|pause|resume|rm — see clim --help.'
         const need = (value, hint) => {
             if (!value) fail(EXIT.USAGE, `Missing argument: ${hint}`)
             return value
@@ -1874,15 +2179,20 @@ const commands = {
             const ref = await resolveCron(need(args[0], 'clim cron edit <job> [options]'))
             const body = cronBody(flags)
             if (Object.keys(body).length === 0) fail(EXIT.USAGE, 'Pass what to change: --schedule · --prompt · --name · --cwd · --agent · --missed ...')
+            if (body.missed && (flags.missed === undefined || flags.within === undefined)) {
+                const { cron } = await api('GET', cronUrl(ref))
+                body.missed = { ...cron.missed, ...body.missed }
+            }
             return show((await api('POST', cronUrl(ref), body)).cron)
         }
+        if (action === 'expect') return process.stdout.write(json(await cronExpectation(need(args[0], usage))))
+        if (action === 'run' && flags.expect !== undefined) return runExpectedCron(need(args[0], usage), flags.expect)
         if (action === 'run') {
             const ref = await resolveCron(need(args[0], 'clim cron run <job>'))
             const result = await api('POST', `${cronUrl(ref)}/run`)
+            if (result.run.status !== 'started') process.exitCode = 1
             if (flags.json) return process.stdout.write(json(result))
             process.stdout.write(cronRunLine(result.run) + '\n')
-            // A failed run comes back as a record (failed) — do not exit as if it worked.
-            if (result.run.status !== 'started') process.exit(1)
             return
         }
         if (action === 'runs') {
@@ -1911,6 +2221,10 @@ const commands = {
 
 // --on is taken out wherever it stands: left in, a command would read it as an unknown boolean and quietly run on this Mac.
 // After the command word hosts a bare --on is the enable flag (hosts edit … --on); --on=<host> still forwards there.
+process.stdout.on('error', error => {
+    if (error.code === 'EPIPE') process.exit(process.exitCode ?? EXIT.OK)
+    throw error
+})
 const argv = process.argv.slice(2)
 let commandWord = null
 for (let i = 0; i < argv.length; i++) {
@@ -1935,6 +2249,10 @@ const command = commands[rawCommand]
 if (!command) {
     process.stderr.write(`Unknown command: ${rawCommand}\n\n${USAGE}\n`)
     process.exit(EXIT.USAGE)
+}
+if (rest.includes('--help') || rest.includes('-h')) {
+    process.stdout.write(USAGE + '\n')
+    process.exit(EXIT.OK)
 }
 const { positional, flags } = parseArgs(rest)
 command(positional, flags).catch((error) => {

@@ -54,14 +54,12 @@ it for one open.
 
 ## Related sessions (app 1.15+, readable from 1.21)
 
-The session header's **Related** dialog lists sessions that belong together. You don't register them:
-when `clim` runs inside a CLI Manager terminal it sends its own session id, so a session you **open**
-(`opened`) and the first session you **type into** (`connected`) are related to yours automatically.
-Reading or waiting doesn't relate anything. Pairs survive restarts and disappear when either session
-closes; pairs the user removed are not added back.
+The session header's **Related** dialog shows sessions that belong together. Inside an app terminal,
+`clim` sends the caller's session id when opening another session. From 1.45, reading or sending input
+does not create a pair. A pair the user removes stays removed.
 
-- `clim relations <session>` — `→` sessions this one opened or typed into first, `←` the one that opened
-  it, and pairs the user added by hand.
+- `clim relations <session>` shows incoming and outgoing links, including older connections and manual pairs.
+  `clim relations current` uses the local terminal's `CLIMANAGER_SESSION_ID`. Pass the id explicitly with `--on`.
 - **Handing over to a new session**: open the successor `B`, then `clim close <A> --hand-to <B>` — A's
   pairs are copied to B, then A closes. If B doesn't exist nothing is closed.
 
@@ -102,6 +100,19 @@ node "$CLI" fork <session> --excerpt --message "…"                # a fresh ag
   becomes a Related child. Give the user the session link from the output.
 - Refused: no conversation yet, or that turn is not a reply (409); unknown session (404).
 
+## Bots and Loop projects
+
+- `clim bots` (1.53+) shows open items and how many need attention. Use the bot's screen (1.58+)
+  for its notes, files and jobs. Webhooks can wake a bot, so leave setup to the owner. Keep ownership
+  information in the Owner section of its memory (1.57+). From 1.66, copies of a bot's notes on
+  other Macs in its group are read-only. Edit at the source.
+- For a checklist question (1.61+), check delivery on the item before repeating an answer. A saved
+  answer can still be waiting for the session to receive it.
+- `clim loops` (1.40+) lists Loop projects and their ids. With 1.61+, `clim loop new <workspace>`
+  starts Claude Code, `loop start <id>` resumes a stopped Loop and `loop restart <id>` ends the current
+  terminal first. Each accepts `--prompt "…"`. Check `loops` for a problem after startup.
+  `loop rm <id>` ends the terminal and removes the Loop entry. The folder and conversation stay.
+
 ## On a schedule — `clim cron` (Autocron, app 1.34+)
 
 Jobs the app runs on a schedule, instead of launchd, crontab or a `/loop` nobody can see. The Loop
@@ -122,9 +133,20 @@ node "$CLI" cron show|edit|run|runs|pause|resume|rm <job>
   doesn't run and isn't caught up later; the list shows why. Jobs made in the app window always run.
 - Names are unique (case ignored). An `attach` run types nothing if the loop's input box already has
   text or a question is on screen — it records `failed` instead.
+- `cron edit <job> --within 30` preserves the missed-run policy. Editing only `--missed` keeps the window.
+  From 1.63, `--owner-bot <name>` on a new-session or attached job lists it on that bot's screen without
+  waking it. Use `--owner-bot none` to remove the label.
+- For an existing bot prompt job (1.59+), `clim cron expect <full-id>` prints a JSON snapshot of the
+  job, last run and session control. Review it, then pass it verbatim to `clim cron run <full-id> --expect "$snapshot"`.
+  The target must advertise `cron-run-expect`. On exits 16 or 17, stop. A condition can change even
+  after the text was typed, so leave the draft alone.
 - `cron run` exits 1 when the run failed. Make test jobs with `--off` and remove them afterwards.
 
 ## Remote hosts (app 1.43+)
+
+With app 1.65+, `hosts check` can return a partial result. A missing field means **not checked**,
+whereas a null version means the program was absent. Text output exits 1 on an incomplete check.
+For `--json`, inspect `check.incomplete`.
 
 A session can run on another machine. The app ssh-es there and runs the command inside a tmux session on our own socket,
 so the agent keeps working when the connection drops or this Mac sleeps; the app reconnects to the same session. The session
@@ -214,6 +236,24 @@ clim settings set newSessionView=terminal portFilter='{"enabled":false}'
 - Some settings have their own route and are listed at the end (the remote hosts, sessions from other Macs, the Claude account on
   this Mac); `settings set` refuses them and names the route — use `hosts` and `other-macs` for those.
 
+## Quick replies and keyboard shortcuts (app 1.61+)
+
+Use `clim quick-replies` for ids, text and colors. The app allows up to eight replies. Positions
+start at 1. Editing text changes the id, so read the list again before another change.
+
+```bash
+clim quick-replies add "Continue" --color green --at 1
+clim quick-replies edit <id> --text "Continue with tests" --color none
+clim quick-replies rm <id>
+clim shortcuts
+clim shortcuts set <action> mod+shift+u
+clim shortcuts reset <action>
+```
+
+Pick an action from `shortcuts`. Use `none` to clear its binding and `reset` to restore the default.
+Use `--on <host>` to change an individual item on another Mac with the same API. Confirm the target
+and the intended change with the user first.
+
 ## Session notices (app 1.53+)
 
 A notice is a situation a person sets for several sessions at once — "use the work account today", "do not push until the
@@ -223,7 +263,7 @@ Shell sessions are skipped, and a session opened while the notice lasts gets it 
 
 ```bash
 clim notice new "Use the work account for everything today" --all
-clim notice new "Hold pushes until the release is cut" --tag release --role work --until 2026-12-24
+clim notice new "Hold pushes until the release is cut" --tag release --role work --until-released
 clim notice new "Docs only for now" --to <session> --to <session> --days 3
 clim notice list                           # per session: sent · waiting (why) · read — does not mark anything read
 clim notice release <notice> --to <session> --text "Back to normal"   # end it now; only the --to sessions get a release line
@@ -231,6 +271,10 @@ clim notice rm <notice>                    # delete it and its record (lines alr
 clim notices                               # the notices that apply to THIS session now
 ```
 
+- **App 1.61+ defaults to all connected Macs running CLI Manager.** Use `--mac this` for this Mac
+  only, `--mac all` for all, or repeat `--mac <name>` to include selected Macs alongside this one.
+  Folder targets stay local. Specific sessions receive notices on the Mac where they run.
+  Older versions cannot select Macs, so `clim` refuses an explicit `--mac` there.
 - Who: `--all`, `--to <session>` (repeat or comma-separate), `--folder <session folder>`, `--tag <tag>` (repeatable), `--role <lead|work|talk|watch>`.
   Tags and roles are the labels a session carries (app 1.38+). Give at least one; with none nothing is sent.
 - How long: `--days N` (1 = today only, the default), `--until YYYY-MM-DD`, or `--until-released`. Give only one.

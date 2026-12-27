@@ -22,8 +22,8 @@ the user's screen, and the user can type into it or disconnect the AI at any tim
 ## First-time setup (do this once)
 
 1. **CLI Manager v1.10.0 or later** — <https://github.com/woorichicken/CLI_manager/releases/latest>.
-   The basics work from v1.10.0; newer features need newer apps (the version is on each row of the
-   feature map below). An older app answers those commands with `no_route` and exit 1.
+   Use **1.61+ for agent-only input**. The basics work from v1.10.0; newer features need newer apps (the version is on each row of the
+   feature map below). Some commands require a newer app. Check the feature flags in `doctor --json` before automating input.
 2. In the app: **Settings > Agents > AI Control API** → on. The app writes
    `~/.climanager/control-api.json` (url + token, mode 600, deleted when the app quits).
 3. Check the connection. `CLI` is `scripts/clim.mjs` inside this skill's directory:
@@ -46,6 +46,8 @@ Not a checklist to run — pick the row you need. Details for the app features a
 | First-time connection | `doctor` → user turns the API on → pick a folder → test session | "onboarding", "set it up", "register a project" — the step-by-step procedure (with templates, Chat view and phone) is the separate `climanager-onboarding` skill: `npx skills add woorichicken/skills@climanager-onboarding -g`, ask before installing. Without it: `doctor`, then let the user register the folder in the app (an API-registered folder carries the AI mark) | 1.39 |
 | Status · lists | `doctor` · `templates` · `workspaces` · `sessions [--all]` | is the API on, what can be opened, which sessions exist | 1.10 (`--all` 1.11) |
 | Open and drive | `open` · `send` · `wait` · `read` · `focus` | open a visible terminal, type, wait, read the screen | 1.10 |
+| Agent input | `send <session> --agent-only "…"` | check for an agent before typing text or keys. First prompts use the guard automatically | 1.61 |
+| Memo | `memo <session>` · `close --ignore-memo` | review the memo before closing | 1.10 (multiple pages 1.21) |
 | Pick the agent | `open --agent claude\|codex\|codex-research --model … --effort …` | no template needed; see [Picking an agent](#picking-an-agent) | any |
 | Name · hand over · close | `rename [--claude]` · `release` · `close [--force] [--hand-to <s>]` | `close` refuses a busy session (exit 7) | 1.11 (`--hand-to` 1.21) |
 | Tidy the sidebar | `unregister` · `open --ephemeral` · `open --folder` | scratch folders go away with their last session | 1.12 |
@@ -54,13 +56,16 @@ Not a checklist to run — pick the row you need. Details for the app features a
 | Group what one session opened | `group [<session>]` · `open --group <name>` | collect the sessions one session opened into a `Group: …` folder | 1.21 |
 | Header checklist | `checklists` · `checklist new\|show\|add\|check\|edit\|rm-item\|rm` | the plan both of you see; it outlives sessions | 1.24 |
 | Split a conversation | `fork [<session>] --message "…" [--excerpt]` | **only when the user asks** — a new session continues the conversation | 1.31 |
-| On a schedule | `crons` · `cron new\|show\|edit\|run\|runs\|pause\|resume\|rm` | Autocron — the app opens a session (or types into a loop) at set times | 1.34 |
+| Loop projects | `loops` · `loop new\|start\|restart\|rm` | find the project id for an attached job or manage its terminal | 1.40 (changes 1.61) |
+| Bots | `bots` | check open items and items that need you | 1.53 |
+| On a schedule | `crons` · `cron new\|show\|edit\|expect\|run\|runs\|pause\|resume\|rm` | Autocron — the app opens a session (or types into a loop) at set times | 1.34 (conditional runs 1.59, `--owner-bot` 1.63) |
 | Other machines | `open --host <name\|alias> [--remote-cwd <dir>]` · `hosts` · `hosts check\|add\|edit\|remove` | run a session on another machine over ssh + tmux (it survives a dropped connection); the host list and its Claude account live in Settings > Remote hosts — see [references/app-features.md](references/app-features.md#remote-hosts-app-143) | 1.43 (`hosts` 1.45 · add/edit/remove 1.47 · edit/remove reach any host 1.49) |
 | Sessions in the other Mac's CLI Manager | `other-macs [on\|off]` (on the receiving Mac) · `hosts add\|edit … --cli-manager\|--tmux` (on the sending Mac) | new sessions for that host run in the other Mac's CLI Manager and stay when this Mac is off; `hosts check` shows whether that Mac can take them — [details](references/app-features.md#sessions-in-the-other-macs-cli-manager-app-149) | 1.49 |
 | One command on another Mac | `--on <host> <command>` — e.g. `--on "Build box" crons` | this Mac's API passes **one call** to the other Mac's CLI Manager over ssh. It does not open a session — `open --host` does that. The other Mac needs the app running with the API on — [details](references/app-features.md#one-command-on-another-mac---on-app-153) | 1.53 |
 | App settings | `settings [<key>]` · `settings set <key>=<value> …` | read and change what Settings shows; locked keys are refused with the reason, and one locked key means nothing changes — [details](references/app-features.md#app-settings-app-152) | 1.52 |
-| Notices | `notices` · `notice new\|list\|release\|rm` | a person's situation ("use the work account today") typed once into the agent sessions it names, when they are at rest; read yours at start and after compaction, act on it, do not reply — [details](references/app-features.md#session-notices-app-153) | 1.53 |
-| Extend the app (plugins) | the `climanager-plugin` skill — `new-plugin.mjs` · `check-plugin.mjs --run` | a header button and tab page, or a Chat `@` group, from your own code; not a session command, so it is its own skill: `npx skills add woorichicken/skills@climanager-plugin -g` | 1.40 |
+| Chat and keyboard | `quick-replies` · `shortcuts` | list and edit individual replies and key bindings | 1.61 |
+| Notices | `notices` · `notice new [--mac this]\|list\|release\|rm` | a person's situation ("use the work account today") typed once into the agent sessions it names, when they are at rest; read yours at start and after compaction, act on it, do not reply — [details](references/app-features.md#session-notices-app-153) | 1.53 (`--mac` 1.61) |
+| Extend the app (plugins) | the `climanager-plugin` skill — `new-plugin.mjs` · `check-plugin.mjs --run` | Mac panels, Chat menus and Usage providers. Install with `npx skills add woorichicken/skills@climanager-plugin -g` | 1.40 (custom character 1.55, Usage 1.65, phone menus 1.66) |
 | Wait on many | `watch [--prefix "AI: "]` | one line per event: `IDLE` · `QUESTION` · `LOAD` · `TIMEOUT` | 1.10 |
 | Shared rules | `policy` · `open --no-policy` | optional text appended to every first prompt | any |
 
@@ -68,17 +73,19 @@ Not a checklist to run — pick the row you need. Details for the app features a
 
 ```bash
 # Keep the id from open --json and use it for every later call.
-ID=$(node "$CLI" open ~/code/my-project --template claude-code \
-     --name "AI: fix failing test" --prompt "fix the failing test" --json \
-     | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).session.id')
-# The prompt is typed once the program is ready.
+result=$(node "$CLI" open ~/code/my-project --template claude-code \
+     --name "AI: fix failing test" --prompt "fix the failing test" --json) || {
+    rc=$?
+    printf '%s\n' "$result"    # an opened session can have an unsent prompt
+    exit "$rc"
+}
+ID=$(printf '%s' "$result" | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).session.id')
 
-node "$CLI" wait "$ID" --timeout 300             # wait until idle, then print the screen
-node "$CLI" send "$ID" "now commit it" --wait 300   # follow up and wait again (never into a busy session)
-node "$CLI" send "$ID" --file ./brief.md         # long instructions: one line pointing at the file
-node "$CLI" read "$ID" --tail --lines 120        # include scrollback
-node "$CLI" release "$ID"                        # hand it to the user (session keeps running)
-node "$CLI" close "$ID"                          # kill it when nothing is left to see
+node "$CLI" wait "$ID" --timeout 300 || exit $?
+node "$CLI" send "$ID" --agent-only "now commit it" --wait 300 || exit $?
+node "$CLI" send "$ID" --agent-only --file ./brief.md || exit $?
+node "$CLI" read "$ID" --tail --lines 120 || exit $?
+node "$CLI" release "$ID"                        # hand it to the user and stop here
 ```
 
 A session argument can be an id prefix, part of the session name, or `last`. **`last` is the session
@@ -109,21 +116,38 @@ from `templates`, or use `--agent` / `--command`.
 | Code | Meaning | Do |
 | --- | --- | --- |
 | 0 | ok | next step |
-| 3 | **a question or menu is on screen** | read the screen, answer with `--keys` |
+| 3 | **a question or menu is on screen** | read the screen, answer with `--agent-only --keys` |
 | 4 | no such session / the user clicked Disconnect AI while you waited | stop using it; it reconnects if the user asks you to continue |
 | 5 | API off, app not running | ask the user to turn it on (see Troubleshooting) |
-| 6 | `send`: the start of your text is not visible on screen — it may have been cut | `read --tail`; if cut, send again with `--file` |
+| 6 | `send`: the start of your text is not visible on screen — it may have been cut | check `read --tail` and the conversation before considering a resend |
 | 7 | wait timed out — **still running** (also: `close` refused a busy session) | not a failure; wait again or report progress |
+| 8 | text may have been typed or the app still owns the first prompt | inspect the existing session. Do not resend or press Enter |
+| 11 | `close` found a memo | read `memo <session>` before deciding whether to use `--ignore-memo` |
+| 12 | first prompt or guarded send refused before delivery, or remote file too large | keep the existing session id. If the agent ended, leave the shell alone |
+| 14 | another draft or a different paste is present | leave the contents untouched for the user |
+| 16 | conditional cron runs unavailable | update the app or skip this run |
+| 17 | cron conditions changed or could not be verified | review the job and session. Never retry unconditionally |
 | 2 | usage error | fix the arguments |
 | 1 | other API error (`no_route` = the app is too old for this command) | read the message |
 
-## Safety rules (break these and the user's work breaks)
+## Safety rules
+
+**Use `--agent-only` for every message or key meant for an agent.** Ordinary `send` can type shell
+commands. On app 1.61+, look for `input-require-agent` in `doctor --json` under `health.features` on
+the destination Mac. The flag covers text, `--file`, `--keys` and a retry of Enter. The first prompt
+from `open` gets this protection automatically. If the feature is absent or the health check fails,
+the CLI keeps the older input behavior. Skip unattended input when you cannot verify support.
+
+On `no_foreground` the agent has ended. Do not press Enter or repeat the text. A refused `send`
+exits 12 when nothing was typed (`sent: false`), or 8 if any part might have gone in, including a
+refused retry. Keep `session.id` from `open --json` even on failure. If `promptPending` is true,
+the app still has the prompt. Never open another session just to deliver it again.
 
 1. **Answer questions with keys.** While a choice is on screen, text is refused (exit 3). Enter picks
    the highlighted item — in Claude Code's folder-trust dialog, a blind Enter can pick "No, exit".
    ```bash
    node "$CLI" read "$ID"                      # look at the options first
-   node "$CLI" send "$ID" --keys down,enter    # then answer
+   node "$CLI" send "$ID" --agent-only --keys down,enter    # then answer
    ```
 2. **Folder trust and permission prompts are the user's call.** Accept trust only when the user asked
    for work in that folder. When unsure, report the screen and ask.
@@ -143,9 +167,11 @@ from `templates`, or use `--agent` / `--command`.
    Only `close` a session you did not open when the user asked for it.
 6. **Use `--focus` only when the user asked to watch.** Switching the displayed session takes the
    caret away from whatever the user was typing in. The green sidebar entry is enough by default.
-7. **Tell the user before `close`.** It kills the process. `close` refuses a **busy** session (exit 7) —
+7. **Tell the user before `close`.** It kills the process. `close` refuses a **busy** session or a remote session still starting (exit 7) —
    a session that looks done may still be committing or writing; wait, then close. `--force` only to
    discard work on purpose. Use `release` to leave the result behind.
+   App 1.59+ can protect drafts on input and stop follow-up input after a disconnect. App 1.61+
+   protects drafts on ordinary close. Even `--force` requires `--ignore-memo` when a memo has text.
 8. **Fork only when the user asks** ("split this into a new session"). Don't split conversations on your own.
 9. **CAPTCHAs and security checks go to the user.** Never solve or guess a CAPTCHA (no OCR, no AI, no
    solving services). Stop that step, send `inbox login "…"` with the page, and carry on with other work.
@@ -160,16 +186,18 @@ from `templates`, or use `--agent` / `--command`.
 - **`open --prompt` and `send` check that the text was actually submitted.** Sometimes it lands in the
   input box and the Enter is lost (or Codex folds a long paste into `[Pasted Content N chars]`), so the
   session sits idle while you think it is working. clim looks again and sends Enter once more. The result
-  is in `--json` as `promptCheck` (open) / `submitCheck` (send): `started` · `retried` · `unconfirmed`.
-  On `unconfirmed`, read the screen and press `send <session> --keys enter` yourself.
+  is in `--json` as `promptCheck` (open) / `submitCheck` (send): `started` · `submitted` · `busy` · `retried` · `unconfirmed` · `stuck`.
+  On `unconfirmed` or `stuck`, inspect the screen. Never press Enter blindly.
 - **Long instructions can arrive cut.** `send` checks that the first 24 characters are on screen and
   exits 6 when they are not. For anything longer than a few lines, write it to a file and use
-  `send --file <path>` — the agent gets one line telling it to read the file.
+  `send --agent-only --file <path>` or `open --prompt-file <path>`. Locally the agent gets a file
+  reference. For remote sessions or `--on`, the **contents leave this Mac**. Review the file first.
+  Use UTF-8 without terminal controls, up to 100,000 characters including any session policy on open.
 - **`wait` returns only when the screen is really idle.** If a spinner or `esc to interrupt` is still on
   the returned screen it waits again within your timeout (`--no-busy-check` turns that off).
 - **"shell still running"** on an idle screen means the agent is waiting on its own background job
   and will wake itself — it is not finished.
-- Claude Code's "How is Claude doing this session?" survey closes with `--keys 0`.
+- Claude Code's "How is Claude doing this session?" survey closes with `--agent-only --keys 0`.
 
 ## Handing something to the user — one clickable line
 
@@ -248,7 +276,7 @@ Codex templates and `/` otherwise, so skill references work in both. Start from
    │ 3. wait / read ◀── one screen, rendered from the mirror
 ```
 
-- **Network is one loopback hop.** Nothing leaves the machine.
+- **Local calls use loopback.** Remote hosts and `--on` can forward input over SSH.
 - **Input takes the same path as typing**, so the user can keep typing in the same terminal.
 - **Reads return the rendered screen, not a log**, so TUIs that redraw in place read correctly.
   "Idle" means no output for 1.5s and no `esc to interrupt` on screen.
@@ -261,9 +289,9 @@ Codex templates and `/` otherwise, so skill references work in both. Start from
 | No "AI Control API" in Settings | app older than v1.9.0 | update CLI Manager |
 | `no_route` (exit 1) | the app is older than that command | update CLI Manager; the error names the version |
 | `terminal not started` | the app window is closed (app in background) | ask the user to open the window |
-| `first prompt NOT sent` + note | the program is asking something other than folder trust | `read`, answer with `--keys`, then `send` the prompt |
-| Prompt typed but never submitted | Enter was eaten under heavy load | `send <session> --keys enter` |
-| `send` exits 6 | the text arrived cut or scrolled away | `read --tail`; resend with `--file` |
+| First prompt pending or refused | the session may already be open | inspect `session.id`, `promptPending` and `promptRefused` before acting |
+| Prompt still visible | submission uncertain | check the agent and the exact draft. Leave any unfamiliar text for the user |
+| `send` exits 6 | the text arrived cut or scrolled away | inspect `read --tail` and check for a queued turn |
 | `inbox` from a Codex session can't find its session | Codex doesn't pass `CLIMANAGER_SESSION_ID` to its shell | add `--session <id>` |
 | A long `wait` ends with exit 5 | the long request was dropped; the app is fine | `doctor`, then `wait` in chunks of ≤240s |
 | Every session restarted, background jobs gone | installing an app update closes all terminals | sessions come back and agents resume the conversation, but running turns, dev servers and builds don't — check each session before you continue |

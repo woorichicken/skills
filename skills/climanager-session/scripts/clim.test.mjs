@@ -55,7 +55,7 @@ function startFakeApi(sessions) {
 // The server runs in this process, so a synchronous spawn would block its replies — spawn asynchronously.
 function runClim(args, apiUrl, overrides = {}) {
     const env = { ...process.env, CLIM_URL: apiUrl, CLIM_TOKEN: 'test-token', CLIM_POLICY_FILE: '/nonexistent/policy.md', ...overrides };
-    delete env.CLIMANAGER_SESSION_ID;
+    if (!overrides.CLIMANAGER_SESSION_ID) delete env.CLIMANAGER_SESSION_ID;
     delete env.CLIM_AUTO_GROUP;
     return new Promise((resolve) => {
         execFile(process.execPath, [CLIM, ...args], { env, encoding: 'utf8' }, (error, stdout, stderr) => {
@@ -204,7 +204,8 @@ const LONG_STUCK_SCREEN = [' ▐▛███▛█   Claude Code', RULE, `❯ ${
 test('a long first prompt (input box over 60 lines) is still noticed in the input box', async (t) => {
     const api = await startPromptApi({ startBusy: false, stuckLines: LONG_STUCK_SCREEN });
     t.after(api.close);
-    const r = await runClimFast(OPEN_WITH_PROMPT, api.url);
+    const longPrompt = LONG_STUCK_SCREEN.slice(2, -2).join(' ').slice(2);
+    const r = await runClimFast(OPEN_WITH_PROMPT.map(s => s === PROMPT ? longPrompt : s), api.url);
     assert.equal(r.status, 0, r.stderr);
     assert.equal(enterCount(api), 1);
     const firstInput = api.requests.findIndex((q) => q.path.endsWith('/input'));
@@ -226,8 +227,8 @@ test('if the text is still in the box after the re-send, busy does not count as 
     const api = await startPromptApi({ startBusy: false, submittedLines: STUCK_SCREEN });
     t.after(api.close);
     const r = await runClimFast(OPEN_WITH_PROMPT, api.url);
-    assert.equal(r.status, 0, r.stderr);
-    assert.equal(JSON.parse(r.stdout).promptCheck, 'unconfirmed');
+    assert.equal(r.status, 8, r.stderr);
+    assert.equal(JSON.parse(r.stdout).promptCheck, 'stuck');
     assert.equal(api.requests.filter((q) => q.path.endsWith('/input')).length, 1);
 });
 
@@ -552,7 +553,7 @@ test('close --hand-to: resolves the heir, sends handTo and reports how many pair
     const r = await runClim(['close', 'aaaa', '--hand-to', 'bbbb'], api.url);
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /handed 3 Related pairs to bbbb2222/);
-    assert.equal(api.requests.find((q) => q.method === 'DELETE').search, '?handTo=bbbb2222');
+    assert.equal(api.requests.find((q) => q.method === 'DELETE').search, '?handTo=bbbb2222&refuseDraft=1');
 });
 
 test('close --hand-to: if the heir cannot be found nothing is closed (4)', async (t) => {
@@ -928,7 +929,7 @@ test('"Hooks need review" is not answered on your behalf — it stays a question
 });
 
 // Codex has no rule-bounded input box — if no work lines (• or ◦) follow the "› <text>" line, it was not submitted yet.
-const CODEX_STUCK = ['  >_ OpenAI Codex (v0.166.0)', '› Full instructions are in /tmp/brief.md — read it to the end', '  and carry it out. · policy …', '  model-a medium · Context 100% left · 0 in · 0 out'];
+const CODEX_STUCK = ['  >_ OpenAI Codex (v0.166.0)', '› Full instructions are in /tmp/brief.md', '  — read it to the end', '  model-a medium · Context 100% left · 0 in · 0 out'];
 const CODEX_WORKING = ['› Full instructions are in /tmp/brief.md — read it to the end', '• Explored', '◦ Working (5s • esc to interrupt)', '› Ask Codex to do anything', '  model-a medium · 12K in'];
 const OPEN_CODEX_WITH_PROMPT = ['open', '/work/proj', '--agent', 'codex', '--prompt', PROMPT, '--no-policy', '--json'];
 
@@ -950,7 +951,7 @@ test('a Codex screen that is already working (• or ◦ after the › line) get
 });
 
 test('a first prompt folded into "[Pasted Content N chars]" and left in the Codex box gets Enter again', async (t) => {
-    const api = await startPromptApi({ startBusy: false, stuckLines: ['  >_ OpenAI Codex (v0.166.0)', '› [Pasted Content 1534 chars]', '', '  model-a medium · Context 100% left · 0 in · 0 out'] });
+    const api = await startPromptApi({ startBusy: false, stuckLines: ['  >_ OpenAI Codex (v0.166.0)', `› [Pasted Content ${PROMPT.length} chars]`, '', '  model-a medium · Context 100% left · 0 in · 0 out'] });
     t.after(api.close);
     const r = await runClimFast(OPEN_CODEX_WITH_PROMPT, api.url);
     assert.equal(r.status, 0, r.stderr);
@@ -963,7 +964,7 @@ test('Codex trust menu choice rows drawn before the question sentence are not re
     let reads = 0;
     let trusted = false;
     const partial = ['  Folder access', '› 1. Trust and continue', '  2. Quit'];
-    const full = ['  Folder access', '  /work/new', '  Trust this folder? Codex can read, edit, and run files here.', '› 1. Trust and continue', '  2. Quit', '  enter continue · esc quit'];
+    const full = ['  Folder access', '  /work/new', '  Trust this folder? Codex can read, edit, and run files here.', '› 1. Trust and continue', '  2. Quit', '  enter continue · esc back · ⌃c quit'];
     const ready = ['› Ask Codex to do anything', '  model-a high'];
     const screen = () => ({ session: { id: 'cx-1', name: 'n', state: 'idle', awaitingInput: !trusted && reads > 2 }, lines: trusted ? ready : reads <= 2 ? partial : full });
     const server = createServer((req, res) => {
@@ -1145,7 +1146,7 @@ test('the cursor of a half-drawn trust menu is not the input box — it waits fo
     const firstInput = api.requests.findIndex((q) => q.path.endsWith('/input'));
     assert.ok(api.requests.slice(0, firstInput).filter((q) => q.path.endsWith('/output')).length >= 2);
     assert.deepEqual(api.requests.filter((q) => q.path.endsWith('/input')).map((q) => q.body), [
-        { keys: ['down', 'enter'] }, { text: PROMPT }, { keys: ['enter'] }
+        { keys: ['down', 'enter'], controlledOnly: true }, { text: PROMPT, refuseDraft: true, controlledOnly: true }, { keys: ['enter'], controlledOnly: true }
     ]);
 });
 
@@ -1157,11 +1158,11 @@ for (const promptSent of [false, true]) {
         assert.equal(r.status, 0, r.stderr);
         const result = JSON.parse(r.stdout);
         assert.equal(result.trustedFolder, true);
-        assert.equal(api.requests[0].body.prompt, undefined); // the first prompt is not pre-typed into a shell
+        assert.equal(api.requests.find(q => q.path === '/v1/sessions').body.prompt, undefined); // the first prompt is not pre-typed into a shell
         assert.equal(result.promptSent, true);
         assert.equal(result.promptCheck, 'retried');
         assert.deepEqual(api.requests.filter((q) => q.path.endsWith('/input')).map((q) => q.body), [
-            { keys: ['up', 'enter'] }, { text: PROMPT }, { keys: ['enter'] }
+            { keys: ['up', 'enter'], controlledOnly: true }, { text: PROMPT, refuseDraft: true, controlledOnly: true }, { keys: ['enter'], controlledOnly: true }
         ]);
     });
 }
@@ -1195,10 +1196,10 @@ test('when the start-up wait expires, the prompt is not typed into a quiet shell
     const api = await startDelayedTrustApi({ readyAfterMs: Infinity });
     t.after(api.close);
     const r = await runClimFast(DELAYED_OPEN, api.url, { CLIM_STARTUP_RENDER_MS: '100' });
-    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.status, 12, r.stderr);
     const result = JSON.parse(r.stdout);
     assert.equal(result.promptSent, false);
-    assert.equal(result.note, 'Could not confirm the start-up screen, so the first prompt was not sent — read it with clim read and send it with clim send');
+    assert.match(result.note, /Could not confirm/);
     assert.equal(api.requests.some((q) => /\/(input|wait)$/.test(q.path)), false);
 });
 
@@ -1208,7 +1209,7 @@ test('when the API says promptSent:false but the text is already in the input bo
     const r = await runClimFast(['open', '/work/proj', '--template', 'claude-code', '--prompt', PROMPT, '--no-policy', '--json'], api.url);
     assert.equal(r.status, 0, r.stderr);
     assert.equal(JSON.parse(r.stdout).promptSent, true);
-    assert.deepEqual(api.requests.filter((q) => q.path.endsWith('/input')).map((q) => q.body), [{ keys: ['enter'] }]);
+    assert.deepEqual(api.requests.filter((q) => q.path.endsWith('/input')).map((q) => q.body), [{ keys: ['enter'], controlledOnly: true }]);
 });
 
 test('--no-trust stops at exit 3 on a late trust question, with no keys and no prompt sent', async (t) => {
@@ -1231,16 +1232,16 @@ test('policy: off without the file; with the file it is appended to the first pr
     t.after(off.close);
     const none = await runClim(['policy'], off.url);
     assert.match(none.stdout, /No session policy/);
-    await runClim(['open', '/work/proj', '--prompt', 'hello', '--no-submit-check', '--json'], off.url);
+    await runClim(['open', '/work/proj', '--prompt', 'hello', '--no-submit-check', '--json'], off.url, { CLIM_STARTUP_RENDER_MS: '0' });
     assert.equal(off.requests.find((q) => q.method === 'POST' && q.path === '/v1/sessions').body.prompt, 'hello');
 
     const on = await startFakeApi([]);
     t.after(on.close);
-    const shown = await runClim(['policy', '--command', 'codex'], on.url, { CLIM_POLICY_FILE: policyFile });
+    const shown = await runClim(['policy', '--command', 'codex'], on.url, { CLIM_POLICY_FILE: policyFile, CLIM_STARTUP_RENDER_MS: '0' });
     assert.equal(shown.stdout.trim(), 'Rules: - use $skill - be brief');
-    await runClim(['open', '/work/proj', '--prompt', 'hello', '--no-submit-check', '--json'], on.url, { CLIM_POLICY_FILE: policyFile });
+    await runClim(['open', '/work/proj', '--prompt', 'hello', '--no-submit-check', '--json'], on.url, { CLIM_POLICY_FILE: policyFile, CLIM_STARTUP_RENDER_MS: '0' });
     assert.equal(on.requests.find((q) => q.method === 'POST' && q.path === '/v1/sessions').body.prompt, 'hello · Rules: - use /skill - be brief');
-    await runClim(['open', '/work/proj', '--prompt', 'hello', '--no-policy', '--json'], on.url, { CLIM_POLICY_FILE: policyFile });
+    await runClim(['open', '/work/proj', '--prompt', 'hello', '--no-policy', '--json'], on.url, { CLIM_POLICY_FILE: policyFile, CLIM_STARTUP_RENDER_MS: '0' });
     assert.equal(on.requests.filter((q) => q.method === 'POST' && q.path === '/v1/sessions').at(-1).body.prompt, 'hello');
 });
 
@@ -1776,4 +1777,294 @@ test('--on: the version gate measures the other Mac — an old other Mac is refu
     const fresh = await runClim(['--on', 'New', 'notice', 'list'], api.url);
     assert.equal(fresh.status, 0, fresh.stderr);
     assert.match(fresh.stdout, /No notices/);
+});
+
+const agentHealth = { version: '1.66.0', features: ['input-require-agent'] };
+const conflict = (code, written) => ({ __status: 409, body: { error: { code, written } } });
+const inputs = api => api.requests.filter(q => q.path.endsWith('/input')).map(q => q.body);
+
+async function inputApi(t, { health = agentHealth, reject, opened, remote, submitted } = {}) {
+    const current = { ...session('p1'), command: 'claude', remote };
+    let lines = [RULE, '❯ ', RULE];
+    const api = await startRoutedApi({
+        'GET /v1/health': health,
+        'GET /v1/sessions': [current],
+        'GET /v1/sessions/p1': current,
+        'POST /v1/sessions': { session: current, promptSent: false, ...opened },
+        'POST /v1/sessions/p1/wait': { session: current, lines },
+        'GET /v1/sessions/p1/output': () => ({ session: current, lines }),
+        'POST /v1/sessions/p1/input': body => {
+            const refusal = reject?.(body);
+            if (refusal) return refusal;
+            lines = body.keys ? SUBMITTED_SCREEN : STUCK_SCREEN;
+            return { ...current, submitted };
+        }
+    });
+    t.after(api.close);
+    return api;
+}
+
+test('send --agent-only stops before writing text or keys and skips --wait', async t => {
+    for (const args of [[PROMPT], ['--keys', 'enter']]) {
+        const api = await inputApi(t, { reject: () => conflict('no_foreground', false) });
+        const r = await runClimFast(['send', 'p1', ...args, '--agent-only', '--wait', '1', '--json'], api.url);
+        assert.equal(r.status, 12, r.stderr);
+        assert.deepEqual(JSON.parse(r.stdout), { id: 'p1', sent: false, submitCheck: 'notReady' });
+        assert.deepEqual(inputs(api).map(b => [b.text ?? b.keys.join(), b.requireAgent]), [[args.at(-1), true]]);
+        assert.equal(api.requests.some(q => q.path.endsWith('/wait')), false);
+        assert.match(r.stderr, /no_foreground/);
+    }
+});
+
+test('send --agent-only never repeats a possible write, even if only the retry was refused', async t => {
+    for (const written of [true, undefined, false]) {
+        const api = await inputApi(t, { reject: b => (written !== false || b.keys) && conflict('no_foreground', written) });
+        const r = await sendJson(api, ['--agent-only']);
+        assert.equal(r.status, 8, r.stderr);
+        assert.match(r.stderr, /Do not resend/);
+        assert.doesNotMatch(r.stderr, /--keys enter/);
+        const expected = [[PROMPT, true]];
+        if (written === false) expected.push(['enter', true]);
+        assert.deepEqual(inputs(api).map(b => [b.text ?? b.keys.join(), b.requireAgent]), expected);
+    }
+});
+
+test('only opted-in sends on a capable app guard both text and Enter', async t => {
+    for (const [health, flags, guarded] of [
+        [agentHealth, [], false], [agentHealth, ['--agent-only'], true],
+        [{ version: '1.60.0' }, ['--agent-only'], false],
+        [{ version: '1.66.0', features: [] }, ['--agent-only'], false],
+        [{ __status: 503, body: {} }, ['--agent-only'], false]
+    ]) {
+        const api = await inputApi(t, { health });
+        const r = await sendJson(api, flags);
+        assert.equal(r.status, 0, r.stderr);
+        assert.equal(JSON.parse(r.stdout).submitCheck, 'retried');
+        const guard = guarded ? { requireAgent: true } : {};
+        assert.deepEqual(inputs(api), [{ text: PROMPT, refuseDraft: true, ...guard }, { keys: ['enter'], controlledOnly: true, ...guard }]);
+    }
+});
+
+test('open protects its first prompt and the retry by default, retaining the open id on refusal', async t => {
+    for (const [written, exit] of [[false, 12], [true, 8]]) {
+        for (const retry of [false, true]) {
+            const api = await inputApi(t, { reject: b => (!retry || b.keys) && conflict('no_foreground', written) });
+            const r = await runClimFast(DELAYED_OPEN, api.url);
+            assert.equal(r.status, exit, r.stderr);
+            const result = JSON.parse(r.stdout);
+            assert.equal(result.session.id, 'p1');
+            assert.equal(result.promptSent, written ? null : false);
+            assert.deepEqual(result.promptRefused, { code: 'no_foreground', written });
+            assert.deepEqual(inputs(api).map(b => b.requireAgent), retry ? [true, true] : [true]);
+        }
+    }
+});
+
+test('open leaves an app-owned prompt alone, whether delivered, pending or refused', async t => {
+    const health = { features: ['input-require-agent', 'first-prompt-in-command:claude'] };
+    for (const [opened, exit] of [[{ promptSent: true }, 0], [{ promptPending: true }, 8],
+        [{ promptRefused: { code: 'no_foreground', written: false } }, 12],
+        [{ promptRefused: { code: 'no_foreground', written: true } }, 8]]) {
+        const api = await inputApi(t, { health, opened });
+        const r = await runClimFast(DELAYED_OPEN, api.url);
+        assert.equal(r.status, exit, r.stderr);
+        assert.equal(api.requests.find(q => q.path === '/v1/sessions').body.prompt, PROMPT);
+        assert.deepEqual(inputs(api), []);
+    }
+});
+
+test('send respects a draft, a starting agent, released control and an explicit unsubmitted result', async t => {
+    for (const [code, exit] of [['input_busy', 14], ['agent_starting', 12], ['disconnected', 4]]) {
+        const api = await inputApi(t, { reject: () => conflict(code, false) });
+        const r = await sendJson(api);
+        assert.equal(r.status, exit, r.stderr);
+        assert.equal(JSON.parse(r.stdout).sent, false);
+        assert.equal(inputs(api).length, 1);
+    }
+    const api = await inputApi(t, { submitted: false });
+    const r = await sendJson(api, ['--no-submit-check']);
+    assert.equal(JSON.parse(r.stdout).submitted, false);
+    assert.equal(inputs(api).length, 1);
+});
+
+test('remote send --file sends UTF-8 content and rejects invalid, unsafe or oversized input before typing', async t => {
+    const api = await inputApi(t, { remote: { host: 'remote' } });
+    const file = join(mkdtempSync(join(tmpdir(), 'clim-remote-')), 'brief.md');
+    const send = () => runClimFast(['send', 'p1', '--agent-only', '--file', file, '--no-submit-check', '--json'], api.url);
+    for (const [text, exit] of [[Buffer.from([255]), 2], ['x\x1b', 2], ['x'.repeat(100001), 12], ['Read this\nThen report.', 0]]) {
+        writeFileSync(file, text);
+        const r = await send();
+        assert.equal(r.status, exit, r.stderr);
+        if (exit === 12) assert.equal(JSON.parse(r.stdout).sent, false);
+    }
+    assert.deepEqual(inputs(api), [{ text: 'Read this\nThen report.', refuseDraft: true, requireAgent: true }]);
+});
+
+test('memo skips blank pages, close protects notes even with --force and preserves drafts', async t => {
+    const api = await startRoutedApi({
+        'GET /v1/sessions': listing,
+        'GET /v1/sessions/aaaa1111': { ...listing[0], memoPages: ['', 'notes'] },
+        'DELETE /v1/sessions/aaaa1111': conflict('input_busy', false)
+    });
+    t.after(api.close);
+    const r = await runClim(['memo', 'aaaa', '--json'], api.url);
+    assert.deepEqual(JSON.parse(r.stdout).pages, [{ page: 2, text: 'notes' }]);
+    assert.equal((await runClim(['close', 'aaaa', '--force'], api.url)).status, 11);
+    assert.equal(deletes(api).length, 0);
+    assert.equal((await runClim(['close', 'aaaa', '--ignore-memo'], api.url)).status, 14);
+    assert.equal(deletes(api)[0].search, '?refuseDraft=1');
+});
+
+test('notice --mac cannot broaden the audience silently on an older app', async t => {
+    let version = '1.60.0';
+    const api = await startRoutedApi({
+        'GET /v1/health': () => ({ version }),
+        'POST /v1/notices': body => ({ notice: body })
+    });
+    t.after(api.close);
+    const run = (...args) => runClim(['notice', 'new', 'Review only', '--all', '--json', '--mac', ...args], api.url);
+    assert.equal((await run('this')).status, 1);
+    assert.equal((await run('this', '--mac', 'other')).status, 2);
+    assert.equal(api.requests.some(q => q.method === 'POST'), false);
+    version = '1.61.0';
+    assert.equal(JSON.parse((await run('this')).stdout).notice.macs, 'this');
+    assert.deepEqual(JSON.parse((await run('one,two', '--mac', 'three')).stdout).notice.macs, ['one', 'two', 'three']);
+});
+
+test('cron edit preserves the other missed-run field and checks ownership support', async t => {
+    let features = [];
+    const api = await startRoutedApi({
+        'GET /v1/health': () => ({ features }),
+        'GET /v1/crons/job': { cron: cronOf({ missed: { policy: 'skip', withinMinutes: 90 } }) },
+        'POST /v1/crons/job': body => ({ cron: cronOf(body) })
+    });
+    t.after(api.close);
+    const edit = (...args) => runClim(['cron', 'edit', 'job', '--json', ...args], api.url);
+    assert.equal((await edit('--owner-bot', 'none')).status, 1);
+    assert.equal(api.requests.some(q => q.method === 'POST'), false);
+    features = ['cron-owner-bot'];
+    assert.deepEqual(JSON.parse((await edit('--within', '20')).stdout).missed, { policy: 'skip', withinMinutes: 20 });
+    const changed = JSON.parse((await edit('--missed', 'notify', '--owner-bot', 'none')).stdout);
+    assert.deepEqual(changed.missed, { policy: 'notify', withinMinutes: 90 });
+    assert.equal(changed.ownerBot, null);
+});
+
+test('conditional cron run uses the exact job and control snapshot, with no unconditional retry', async t => {
+    const cron = cronOf({ id: 'job-id', bot: 'example', updatedAt: 42, lastRun: { id: 'run', sessionId: 'p1' } });
+    const lead = { id: 'p1', bot: cron.bot, role: 'lead', aiControlled: true, controlledBy: 'autocron', connectedAt: new Date(0).toISOString() };
+    let features = [];
+    const api = await startRoutedApi({
+        'GET /v1/health': () => ({ features }),
+        'GET /v1/crons/job-id': { cron },
+        'GET /v1/sessions/p1': lead,
+        'POST /v1/crons/job-id/run': conflict('cron_changed')
+    });
+    t.after(api.close);
+    const snapshot = await runClim(['cron', 'expect', cron.id], api.url);
+    const run = () => runClim(['cron', 'run', cron.id, '--expect', snapshot.stdout], api.url);
+    assert.equal((await run()).status, 16);
+    assert.equal(api.requests.some(q => q.method === 'POST'), false);
+    features = ['cron-run-expect'];
+    assert.equal((await run()).status, 17);
+    assert.deepEqual(api.requests.filter(q => q.method === 'POST').map(q => q.body), [
+        { expect: { updatedAt: 42, bot: cron.bot, lastRunId: 'run', sessionId: lead.id, controlledBy: lead.controlledBy, connectedAt: lead.connectedAt } }
+    ]);
+});
+
+test('loops, bots and single-item settings use the documented routes', async t => {
+    const api = await startRoutedApi({
+        'GET /v1/health': agentHealth,
+        'GET /v1/bots': { bots: [] },
+        'GET /v1/loops': { projects: [] },
+        'POST /v1/loops': { loop: {} },
+        'POST /v1/loops/id/restart': { loop: {} },
+        'POST /v1/loops/id/start': { loop: {} },
+        'DELETE /v1/loops/id': { ok: true },
+        'GET /v1/quick-replies': { quickReplies: [{ id: 'q1', text: 'yes/no' }] },
+        'POST /v1/quick-replies': {},
+        'PATCH /v1/quick-replies/q1': {},
+        'DELETE /v1/quick-replies/q1': {},
+        'GET /v1/keyboard-shortcuts': { shortcuts: [] },
+        'PATCH /v1/keyboard-shortcuts/next': {},
+        'DELETE /v1/keyboard-shortcuts/next': {}
+    });
+    t.after(api.close);
+    for (const args of [['bots'], ['loops'], ['loop', 'new', 'project', '--prompt', 'go'], ['loop', 'restart', 'id'], ['loop', 'start', 'id'], ['loop', 'rm', 'id'],
+        ['quick-replies', 'add', 'Continue', '--at', '1'], ['quick-replies', 'edit', 'yes/no', '--color', 'none'], ['quick-replies', 'rm', 'q1'],
+        ['shortcuts'], ['shortcuts', 'set', 'next', 'mod+shift+u'], ['shortcuts', 'reset', 'next']]) {
+        const r = await runClim([...args, '--json'], api.url);
+        assert.equal(r.status, 0, args + r.stderr);
+    }
+    assert.deepEqual(api.requests.filter(q => q.method === 'PATCH').map(q => q.body), [{ color: null }, { modifiers: ['mod', 'shift'], code: 'u' }]);
+    assert.deepEqual(api.requests.filter(q => q.method === 'POST').map(q => q.body), [{ project: 'project', prompt: 'go' }, {}, {}, { text: 'Continue', index: 0 }]);
+    const count = api.requests.length;
+    for (const args of [['close', 'a', 'b'], ['loop', 'rm', 'a', 'b'], ['quick-replies', 'rm', 'q1', '--to', 'other']]) {
+        assert.equal((await runClim(args, api.url)).status, 2);
+    }
+    assert.equal((await runClim(['close', 'a', '--help'], api.url)).status, 0);
+    assert.equal(api.requests.length, count);
+});
+
+test('hosts check distinguishes missing data from a confirmed absence', async t => {
+    const api = await startRoutedApi({
+        'GET /v1/health': agentHealth,
+        'POST /v1/hosts/remote/check': { check: { connected: true, incomplete: true, tmux: null } }
+    });
+    t.after(api.close);
+    const r = await runClim(['hosts', 'check', 'remote'], api.url);
+    assert.equal(r.status, 1);
+    assert.match(r.stdout, /tmux +none/);
+    assert.match(r.stdout, /codex +not checked/);
+});
+
+test('send does not press Enter over a mixed draft or an unrelated folded paste', async t => {
+    for (const stuckLines of [[RULE, `❯ ${PROMPT} extra`, RULE], ['› [Pasted Content 999 chars]']]) {
+        const api = await startPromptApi({ startBusy: false, stuckLines });
+        t.after(api.close);
+        const r = await sendJson(api);
+        assert.equal(r.status, 14, r.stderr);
+        assert.equal(enterCount(api), 0);
+    }
+});
+
+test('relations current uses the local caller id and refuses an unknown caller', async t => {
+    const api = await startRoutedApi({ 'GET /v1/sessions/p1/relations': { relations: [] } });
+    t.after(api.close);
+    const args = ['relations', 'current', '--json'];
+    assert.equal((await runClim(args, api.url)).status, 2);
+    assert.equal((await runClim(args, api.url, { CLIMANAGER_SESSION_ID: 'p1' })).status, 0);
+    assert.equal(api.requests.length, 1);
+});
+
+test('open rechecks a failed health lookup before deciding how to type into an agent', async t => {
+    let checks = 0;
+    const api = await inputApi(t, { health: () => checks++ ? agentHealth : { __status: 503, body: {} } });
+    const r = await runClimFast(DELAYED_OPEN, api.url);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(checks, 2);
+    assert.deepEqual(inputs(api), [
+        { text: PROMPT, refuseDraft: true, controlledOnly: true, requireAgent: true },
+        { keys: ['enter'], controlledOnly: true, requireAgent: true }
+    ]);
+});
+
+test('forwarded file delivery checks the destination app and the remote open limit includes policy text', async t => {
+    const dir = mkdtempSync(join(tmpdir(), 'clim-forward-'));
+    const brief = join(dir, 'brief.md');
+    const policy = join(dir, 'policy.md');
+    writeFileSync(brief, 'Please review');
+    writeFileSync(policy, 'Include a summary.');
+    const api = await startRoutedApi({
+        'GET /v1/hosts/remote/api/v1/health': agentHealth,
+        'GET /v1/hosts/remote/api/v1/sessions': listing,
+        'POST /v1/hosts/remote/api/v1/sessions/aaaa1111/input': { submitted: true }
+    });
+    t.after(api.close);
+    const r = await runClim(['--on', 'remote', 'send', 'aaaa', '--agent-only', '--file', brief, '--no-submit-check'], api.url);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(inputs(api), [{ text: 'Please review', refuseDraft: true, requireAgent: true }]);
+    writeFileSync(brief, 'x'.repeat(100000));
+    const opened = await runClim(['--on', 'remote', 'open', '/work', '--prompt-file', brief], api.url, { CLIM_POLICY_FILE: policy });
+    assert.equal(opened.status, 2, opened.stderr);
+    assert.equal(api.requests.filter(q => q.method === 'POST').length, 1);
 });
