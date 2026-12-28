@@ -13,29 +13,29 @@ Claude Code와 Codex에서 씁니다. 필요한 스킬만 하나씩 설치할 �
 
 | Skill | 언제 쓰나 |
 | --- | --- |
-| [`eli5`](skills/eli5/SKILL.md) | 복잡한 코드·시스템·장애 원인을 처음 보는 사람에게 설명해야 할 때. 큰 그림 SVG와 짧은 글로 된 HTML 한 장을 만들고, 패널마다 의견을 받아 다음 판을 고칩니다 |
-| [`curate-repository-ops`](skills/curate-repository-ops/SKILL.md) | 저장소의 `CLAUDE.md`·`AGENTS.md`·`docs/`·스크립트 배치를 처음 세우거나 점검할 때. 깨진 링크·낡은 문서·제자리에 없는 파일을 스크립트로 찾습니다 |
+| [`eli5`](skills/eli5/README.md) | 복잡한 코드·시스템·장애 원인을 처음 보는 사람에게 설명해야 할 때. 큰 그림 SVG와 짧은 글로 된 HTML 한 장을 만들고, 패널마다 의견을 받아 다음 판을 고칩니다 |
+| [`curate-repository-ops`](skills/curate-repository-ops/README.md) | 저장소의 `CLAUDE.md`·`AGENTS.md`·`docs/`·스크립트 배치를 처음 세우거나 점검할 때. 깨진 링크·낡은 문서·제자리에 없는 파일을 스크립트로 찾습니다 |
 
 ### 웹 개발
 
 | Skill | 언제 쓰나 |
 | --- | --- |
-| [`google-oauth-branding`](skills/google-oauth-branding/SKILL.md) | Google 로그인 화면에 `supabase.co`·`vercel.app` 같은 공급자 주소가 보이거나 앱 이름·로고가 어긋날 때. 원인을 가르고 브랜딩 설정·same-origin 로그인을 검증합니다 |
-| [`posthog-analytics`](skills/posthog-analytics/SKILL.md) | Next.js 앱에 PostHog를 붙일 때. 개발 서버 트래픽이 운영 지표에 섞이지 않게 막고, 이벤트가 실제로 들어오는지 확인합니다 |
-| [`web-favicon`](skills/web-favicon/SKILL.md) | 파비콘이 없거나 기본값이거나 바뀌지 않을 때. 기존 로고로 파비콘 세트를 만들고 브라우저가 실제로 받는지 확인합니다 |
+| [`google-oauth-branding`](skills/google-oauth-branding/README.md) | Google 로그인 화면에 `supabase.co`·`vercel.app` 같은 공급자 주소가 보이거나 앱 이름·로고가 어긋날 때. 원인을 가르고 브랜딩 설정·same-origin 로그인을 검증합니다 |
+| [`posthog-analytics`](skills/posthog-analytics/README.md) | Next.js 앱에 PostHog를 붙일 때. 개발 서버 트래픽이 운영 지표에 섞이지 않게 막고, 이벤트가 실제로 들어오는지 확인합니다 |
+| [`web-favicon`](skills/web-favicon/README.md) | 파비콘이 없거나 기본값이거나 바뀌지 않을 때. 기존 로고로 파비콘 세트를 만들고 브라우저가 실제로 받는지 확인합니다 |
 
 ### 공유
 
 | Skill | 언제 쓰나 |
 | --- | --- |
-| [`quick-share`](skills/quick-share/SKILL.md) | 방금 만든 리포트·갤러리를 다른 사람에게 링크로 보여 줘야 할 때. 계정 설정 없이 60분짜리 임시 공개 주소를 만듭니다 |
+| [`quick-share`](skills/quick-share/README.md) | 방금 만든 리포트·갤러리를 다른 사람에게 링크로 보여 줘야 할 때. 계정 설정 없이 60분짜리 임시 공개 주소를 만듭니다 |
 
 ### 코드 점검·화면
 
 | Skill | 언제 쓰나 |
 | --- | --- |
-| [`beastbane`](skills/beastbane/SKILL.md) · [데모](https://github.com/woorichicken/beastbane#two-patches-which-one-ships) | 새 모델로 기존 코드를 다시 훑을 때. 놓친 버그를 재현하고, 고친 뒤 원래 되던 동작이 그대로인지 확인합니다 (영어) |
-| [`kucharski-ux-eye`](skills/kucharski-ux-eye/SKILL.md) · [전후 화면](https://github.com/woorichicken/kucharski-ux-eye#readme) | AI가 만든 대시보드가 왜 보기 나쁜지 10가지 렌즈로 재고 고칠 때 |
+| [`beastbane`](skills/beastbane/README.md) · [데모](https://github.com/woorichicken/beastbane#two-patches-which-one-ships) | 새 모델로 기존 코드를 다시 훑을 때. 놓친 버그를 재현하고, 고친 뒤 원래 되던 동작이 그대로인지 확인합니다 (영어) |
+| [`kucharski-ux-eye`](skills/kucharski-ux-eye/README.md) · [전후 화면](https://github.com/woorichicken/kucharski-ux-eye#readme) | AI가 만든 대시보드가 왜 보기 나쁜지 10가지 렌즈로 재고 고칠 때 |
 
 ### 에이전트 여럿 돌리기
 
@@ -43,11 +43,11 @@ Claude Code와 Codex에서 씁니다. 필요한 스킬만 하나씩 설치할 �
 
 | Skill | 언제 쓰나 |
 | --- | --- |
-| [`climanager-session`](skills/climanager-session/SKILL.md) | 앱 안에 보이는 터미널을 열고 코딩 에이전트를 돌릴 때 |
-| [`climanager-onboarding`](skills/climanager-onboarding/SKILL.md) | 앱을 처음 연결할 때. `climanager-session` 이 필요합니다 |
-| [`climanager-team`](skills/climanager-team/SKILL.md) | 에이전트 세션 여럿을 총괄·팀장·작업으로 나눠 굴릴 폴더를 만들 때. `climanager-session` 이 필요합니다 |
-| [`climanager-plugin`](skills/climanager-plugin/SKILL.md) | 앱 플러그인을 만들고 검사할 때 |
-| [`auth-queue`](skills/auth-queue/SKILL.md) | 보안문자·QR·본인인증처럼 사람만 할 수 있는 단계를 큐 하나로 모아 처리할 때. 보안문자를 대신 풀지 않습니다 |
+| [`climanager-session`](skills/climanager-session/README.md) | 앱 안에 보이는 터미널을 열고 코딩 에이전트를 돌릴 때 |
+| [`climanager-onboarding`](skills/climanager-onboarding/README.md) | 앱을 처음 연결할 때. `climanager-session` 이 필요합니다 |
+| [`climanager-team`](skills/climanager-team/README.md) | 에이전트 세션 여럿을 총괄·팀장·작업으로 나눠 굴릴 폴더를 만들 때. `climanager-session` 이 필요합니다 |
+| [`climanager-plugin`](skills/climanager-plugin/README.md) | 앱 플러그인을 만들고 검사할 때 |
+| [`auth-queue`](skills/auth-queue/README.md) | 보안문자·QR·본인인증처럼 사람만 할 수 있는 단계를 큐 하나로 모아 처리할 때. 보안문자를 대신 풀지 않습니다 |
 
 ## 설치
 
