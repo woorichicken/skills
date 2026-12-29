@@ -1,3 +1,5 @@
+![auth-queue. Robots wait. You sign in.](https://raw.githubusercontent.com/woorichicken/skills/HEAD/assets/covers/auth-queue.jpg)
+
 # auth-queue
 
 **One queue for the sign-in steps only a person can do.**

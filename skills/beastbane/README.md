@@ -1,4 +1,4 @@
-![Beastbane. New model. New beast. Unleash it.](https://raw.githubusercontent.com/woorichicken/beastbane/HEAD/assets/chainbreaker.png)
+![beastbane. New model. New beast. Unleash it.](https://raw.githubusercontent.com/woorichicken/skills/HEAD/assets/covers/beastbane.jpg)
 
 # Beastbane
 

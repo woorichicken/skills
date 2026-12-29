@@ -1,3 +1,5 @@
+![climanager-team. One chief. The whole band.](https://raw.githubusercontent.com/woorichicken/skills/HEAD/assets/covers/climanager-team.jpg)
+
 # climanager-team
 
 **Talk to one chief agent while it runs a small team across your projects.**

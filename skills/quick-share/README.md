@@ -1,3 +1,5 @@
+![quick-share. Here now. Gone in an hour.](https://raw.githubusercontent.com/woorichicken/skills/HEAD/assets/covers/quick-share.jpg)
+
 # quick-share
 
 **Turn a local file or folder into a public link that disappears after 60 minutes.**

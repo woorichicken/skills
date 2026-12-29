@@ -1,3 +1,5 @@
+![climanager-onboarding. First steps, one at a time.](https://raw.githubusercontent.com/woorichicken/skills/HEAD/assets/covers/climanager-onboarding.jpg)
+
 # climanager-onboarding
 
 **Connect your agent to CLI Manager for the first time, one step at a time.**

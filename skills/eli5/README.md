@@ -1,3 +1,5 @@
+![eli5. Big machine. Small words.](https://raw.githubusercontent.com/woorichicken/skills/HEAD/assets/covers/eli5.jpg)
+
 # eli5
 
 **Explain a complex system to someone who has never seen it, on one page of pictures and short sentences.**

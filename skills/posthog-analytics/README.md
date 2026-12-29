@@ -1,3 +1,5 @@
+![posthog-analytics. Count the real ones.](https://raw.githubusercontent.com/woorichicken/skills/HEAD/assets/covers/posthog-analytics.jpg)
+
 # posthog-analytics
 
 **Add PostHog to a web app, keep development traffic out, and confirm events really arrive.**

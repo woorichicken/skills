@@ -1,3 +1,5 @@
+![climanager-plugin. Build the missing piece.](https://raw.githubusercontent.com/woorichicken/skills/HEAD/assets/covers/climanager-plugin.jpg)
+
 # climanager-plugin
 
 **Build, check and install your own CLI Manager plugin.**

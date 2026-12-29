@@ -1,3 +1,5 @@
+![climanager-session. Watch it work. Step in anytime.](https://raw.githubusercontent.com/woorichicken/skills/HEAD/assets/covers/climanager-session.jpg)
+
 # climanager-session
 
 **Let your agent open terminals you can see, run other agents in them and report back.**

@@ -1,3 +1,5 @@
+![google-oauth-branding. Your name on the door.](https://raw.githubusercontent.com/woorichicken/skills/HEAD/assets/covers/google-oauth-branding.jpg)
+
 # google-oauth-branding
 
 **Make Google sign-in show your name, logo and domain instead of your provider’s.**

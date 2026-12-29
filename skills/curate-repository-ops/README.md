@@ -1,3 +1,5 @@
+![curate-repository-ops. Docs that keep up with the code.](https://raw.githubusercontent.com/woorichicken/skills/HEAD/assets/covers/curate-repository-ops.jpg)
+
 # curate-repository-ops
 
 **Keep a repository’s agent instructions, docs and scripts in step with the code.**

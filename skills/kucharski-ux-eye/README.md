@@ -1,3 +1,5 @@
+![kucharski-ux-eye. Measure it. Then fix it.](https://raw.githubusercontent.com/woorichicken/skills/HEAD/assets/covers/kucharski-ux-eye.jpg)
+
 # kucharski-ux-eye
 
 **Measure why an AI-generated dashboard looks terrible, then prove the fix with numbers and captures.**

@@ -1,3 +1,5 @@
+![web-favicon. 16 pixels. Your whole brand.](https://raw.githubusercontent.com/woorichicken/skills/HEAD/assets/covers/web-favicon.jpg)
+
 # web-favicon
 
 **Turn your existing logo into a complete favicon set, and check that browsers really receive it.**
