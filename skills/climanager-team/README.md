@@ -33,10 +33,6 @@ Every layer is a session you can see in [CLI Manager](https://github.com/woorich
 npx skills add woorichicken/skills@climanager-session
 ```
 
-## 한국어
-
-사람은 총괄 하나와만 이야기하고, 총괄이 프로젝트별 팀장을, 팀장이 작업 세션을 여는 구조를 만듭니다. 프로젝트·결정·기록과 「혼자 해도 되는 일 / 물어야 하는 일」을 폴더 하나에 둡니다. `climanager-session`이 필요합니다.
-
 ---
 
 [Full instructions](SKILL.md) · [Share this skill](https://www.skills.sh/woorichicken/skills/climanager-team) · [All skills](https://github.com/woorichicken/skills) · [MIT](https://github.com/woorichicken/skills/blob/main/LICENSE)

@@ -41,10 +41,6 @@ This is a synthetic example. [Run it yourself](https://github.com/woorichicken/b
 
 Git and Node.js 20+. Start from a clean, isolated checkout. [Timed reviews](references/timed.md) call a model repeatedly and can cost money, so set a call limit. A time limit alone does not cap cost.
 
-## 한국어
-
-새 모델로 기존 코드를 다시 훑어 놓친 버그를 재현하고, 고친 뒤에도 원래 되던 동작이 그대로인지 확인합니다. 「새 모델로 다시 훑어줘」라고 하면 됩니다. 스킬 본문은 영어입니다.
-
 ---
 
 [Full instructions](SKILL.md) · [Share this skill](https://www.skills.sh/woorichicken/skills/beastbane) · [All skills](https://github.com/woorichicken/skills) · [MIT](https://github.com/woorichicken/skills/blob/main/LICENSE)

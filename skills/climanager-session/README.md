@@ -32,10 +32,6 @@ For a guided first run, add [`climanager-onboarding`](../climanager-onboarding).
 - It refuses to close a busy session unless forced
 - Sign-ins and CAPTCHAs go to you through the app inbox
 
-## 한국어
-
-CLI Manager 앱(macOS) 안에 눈에 보이는 터미널을 열어 에이전트를 돌리고, 끝날 때까지 기다렸다가 결과를 읽습니다. 사람은 같은 화면을 보다가 언제든 끼어들 수 있습니다. 스킬 본문은 영어입니다.
-
 ---
 
 [Full instructions](SKILL.md) · [Share this skill](https://www.skills.sh/woorichicken/skills/climanager-session) · [All skills](https://github.com/woorichicken/skills) · [MIT](https://github.com/woorichicken/skills/blob/main/LICENSE)

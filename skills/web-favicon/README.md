@@ -27,10 +27,6 @@ The skill starts from your approved logo and does not invent a new one. It place
 
 Python 3 and ImageMagick. For an SVG logo, a headless browser such as Playwright draws it first.
 
-## 한국어
-
-기존 로고로 파비콘 세트를 만들고 브라우저가 실제로 받는지까지 확인합니다. 「파비콘 바꿔줘」 「탭에 기본 아이콘이 떠」라고 하면 됩니다. 새 로고를 그리지는 않습니다.
-
 ---
 
 [Full instructions](SKILL.md) · [Share this skill](https://www.skills.sh/woorichicken/skills/web-favicon) · [All skills](https://github.com/woorichicken/skills) · [MIT](https://github.com/woorichicken/skills/blob/main/LICENSE)

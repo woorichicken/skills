@@ -34,10 +34,6 @@ Before, the largest text on this screen was its own name. After, it is the numbe
 
 Node.js 18+. The page audit uses the Playwright already installed in your project. The skill and its script output are in Korean.
 
-## 한국어
-
-AI가 만든 대시보드가 왜 어색한지 10가지 렌즈로 재고 고칩니다. 「UX 봐줘」 「화면이 어설퍼 보여」라고 하면 됩니다. 취향이나 브랜드 색은 판단하지 않습니다.
-
 ---
 
 [Full instructions](SKILL.md) · [Share this skill](https://www.skills.sh/woorichicken/skills/kucharski-ux-eye) · [All skills](https://github.com/woorichicken/skills) · [MIT](https://github.com/woorichicken/skills/blob/main/LICENSE)

@@ -30,10 +30,6 @@ A checker looks at panels, diagrams, word count and phone text size before the p
 
 Node.js 20+. The phone check needs [`agent-browser`](https://github.com/vercel-labs/agent-browser). Without it, only that check fails. The skill is written in Korean.
 
-## 한국어
-
-복잡한 코드·시스템·장애 원인을 처음 보는 사람도 알 수 있게 그림과 짧은 글로 된 HTML 한 장으로 만듭니다. 「쉽게 설명해줘」 「그림으로 보여줘」라고 하면 됩니다. 패널마다 의견을 적어 돌려주면 다음 판을 고칩니다.
-
 ---
 
 [Full instructions](SKILL.md) · [Share this skill](https://www.skills.sh/woorichicken/skills/eli5) · [All skills](https://github.com/woorichicken/skills) · [MIT](https://github.com/woorichicken/skills/blob/main/LICENSE)

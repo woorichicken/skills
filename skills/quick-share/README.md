@@ -27,10 +27,6 @@ Use it when someone needs to see a report, gallery or PDF now. No account and no
 
 Bash, curl, Python 3 and Node.js with `npx`. The skill is written in Korean.
 
-## 한국어
-
-방금 만든 리포트·갤러리·PDF를 60분 동안 열리는 공개 링크로 만듭니다. 「이거 공유해줘」 「링크로 보내줘」라고 하면 됩니다. 누구나 열 수 있으니 비밀이 든 파일은 올리지 마세요.
-
 ---
 
 [Full instructions](SKILL.md) · [Share this skill](https://www.skills.sh/woorichicken/skills/quick-share) · [All skills](https://github.com/woorichicken/skills) · [MIT](https://github.com/woorichicken/skills/blob/main/LICENSE)

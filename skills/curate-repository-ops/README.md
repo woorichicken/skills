@@ -34,10 +34,6 @@ It works with `AGENTS.md` or `CLAUDE.md` as the main instruction file, and warns
 
 Git and Node.js 20+.
 
-## 한국어
-
-저장소의 `AGENTS.md`·`CLAUDE.md`·`docs/`·스크립트 배치를 처음 세우거나, 코드와 어긋난 곳을 찾아 맞춥니다. 「AGENTS.md 갱신해줘」 「코드와 문서 차이 봐줘」라고 하면 됩니다. `audit`은 읽기만 합니다.
-
 ---
 
 [Full instructions](SKILL.md) · [Share this skill](https://www.skills.sh/woorichicken/skills/curate-repository-ops) · [All skills](https://github.com/woorichicken/skills) · [MIT](https://github.com/woorichicken/skills/blob/main/LICENSE)
