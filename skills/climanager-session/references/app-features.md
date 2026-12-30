@@ -54,19 +54,37 @@ it for one open.
 
 ## Related sessions (app 1.15+, readable from 1.21)
 
-The session header's **Related** dialog shows sessions that belong together. Inside an app terminal,
+Sessions that belong together show as a tree in the sidebar (View › Tree) and in the **Map** tab
+(⌘⇧L opens it around the current session; before app 1.42 this was a Related dialog). Inside an app terminal,
 `clim` sends the caller's session id when opening another session. From 1.45, reading or sending input
 does not create a pair. A pair the user removes stays removed.
 
 - `clim relations <session>` shows incoming and outgoing links, including older connections and manual pairs.
   `clim relations current` uses the local terminal's `CLIMANAGER_SESSION_ID`. Pass the id explicitly with `--on`.
+- `clim relate <parent> <child>` (1.45+) puts a session you did not open under another one, for example when you take
+  over its work. The app refuses a loop (`would_loop`) and a pair the user took apart (`removed_by_user`).
+  `clim unrelate <a> <b>` removes only pairs the API made. Both edit this Mac, or the Mac named with `--on`.
 - **Handing over to a new session**: open the successor `B`, then `clim close <A> --hand-to <B>` — A's
   pairs are copied to B, then A closes. If B doesn't exist nothing is closed.
 
-## Header checklist (app 1.24+)
+## Role and tags (app 1.38+)
 
-A chip in the app header (title · done/total · deadline). It belongs to no session, so it survives
-closing them — use it for the plan of a batch, where the user can see it without reading your replies.
+A name says what a session is doing. A **role** (`lead` · `work` · `talk` · `watch`) says what kind of session it is, and
+**tags** group a batch. They show in the sidebar and are what `notice`, `hooks` and `sessions` select by.
+
+```bash
+clim open ~/code/api --agent claude --name "fix login" --role work --tag release
+clim label <session> --add-tag release        # --tag replaces the whole list, --clear-tags empties it
+clim sessions --all --role work --tag release
+```
+
+An older app ignores these fields and answers with every session, so `clim` checks the version first.
+
+## Checklists (app 1.24+)
+
+The Checklists tab holds every list, and the app header shows a chip for one of them (done/total · deadline). A list
+belongs to no session, so it survives closing them — use it for the plan of a batch, where the user can see it without
+reading your replies. From app 1.68 a finished list leaves the header and stays in the tab.
 
 | To | Run |
 | --- | --- |
@@ -75,6 +93,9 @@ closing them — use it for the plan of a batch, where the user can see it witho
 | show · add items | `clim checklist show <list>` · `clim checklist add <list> "<item>"…` |
 | check · uncheck | `clim checklist check <list> <n>…` · the same with `--undo` |
 | change title, deadline, project (`none` clears) | `clim checklist edit <list> --title "…" --due none` |
+| reword an item, keeping its place and tick | `clim checklist rename-item <list> <n> "<text>"` |
+| replace the tags (1.67+) · filter | `clim checklist tag <list> <tag>…` or `--clear-tags` · `clim checklists --tag <tag>` |
+| put a list first (1.68+) | `clim checklist star <list>` · the same with `--undo` |
 | delete an item · the whole list | `clim checklist rm-item <list> <n>` · `clim checklist rm <list>` |
 
 - `<list>` is an id prefix or the title (case ignored). `new` with the title of an open list reuses it
@@ -83,7 +104,7 @@ closing them — use it for the plan of a batch, where the user can see it witho
 
 ## Splitting a conversation — `clim fork` (app 1.31+)
 
-Only when the user **explicitly** asks ("split this into a new session"). Same as the Fork button in the
+Only when the user **explicitly** asks ("split this into a new session"). Same as **Reply in thread** in the
 Chat view.
 
 ```bash
@@ -96,7 +117,7 @@ node "$CLI" fork <session> --excerpt --message "…"                # a fresh ag
 - `--excerpt`: a fresh agent whose first message is the last ≤6 turns (the user's words and the final
   answers, secrets masked) followed by `--message`. A copy, not a summary.
 - `--message` is typed once the agent is up, so quoting is not an issue. `--turn <n>` picks another reply.
-- The new session opens **in the background** as `<name> · fork` in the same workspace and folder, and
+- The new session opens **in the background** as `<name> · thread` (`· fork` before app 1.39) in the same workspace and folder, and
   becomes a Related child. Give the user the session link from the output.
 - Refused: no conversation yet, or that turn is not a reply (409); unknown session (404).
 
@@ -115,8 +136,8 @@ node "$CLI" fork <session> --excerpt --message "…"                # a fresh ag
 
 ## On a schedule — `clim cron` (Autocron, app 1.34+)
 
-Jobs the app runs on a schedule, instead of launchd, crontab or a `/loop` nobody can see. The Loop
-window's **Autocron** tab shows the same list.
+Jobs the app runs on a schedule, instead of launchd, crontab or a `/loop` nobody can see. **Loop › Autocron**
+in the app shows the same list.
 
 ```bash
 node "$CLI" cron new "Morning check" --schedule "0 9 * * 1-5" --cwd ~/code/api --agent claude --prompt "…"
@@ -175,8 +196,8 @@ clim open ~/proj --host build-box --remote-cwd ~/work/app --command sh       # a
   delete only those**: a host the user added answers `403 added_by_user`, so ask the user or update the app. **App 1.49+ edits and
   deletes any host.** Turning a host off or deleting it never touches open sessions; it only stops new ones (`409 host_disabled`).
 - Before 1.43 the app ignores `--host` and would run the command on this Mac, so `clim` checks the version first.
-- Not on remote sessions yet: Reply in thread, attachments, `@` files and file links (they would read this Mac's files).
-  The `/` menu shows the host's own skills and commands.
+- Not on remote sessions yet: Reply in thread and `@` files. File links open a copy from the host (1.53+) and attachments
+  are copied to it (1.57+). The `/` menu shows the host's own skills and commands, and `$` its Codex skills (1.68+).
 
 ## Sessions in the other Mac's CLI Manager (app 1.49+)
 
@@ -254,11 +275,49 @@ Pick an action from `shortcuts`. Use `none` to clear its binding and `reset` to 
 Use `--on <host>` to change an individual item on another Mac with the same API. Confirm the target
 and the intended change with the user first.
 
+From app 1.68 a Mac can use the list of another Mac in its group (Settings > Chat > *Quick replies from*). While it
+does, its own list is kept but cannot be edited here. Edit it on the Mac it comes from.
+
+## Text hooks (app 1.67+)
+
+Words the app adds to **Claude Code** when a session starts and right after its conversation is compacted, so a rule
+survives the compaction. A hook only adds text. It cannot run a command.
+
+```bash
+clim hooks                                                      # who gets each one, on which Macs, and what is behind
+clim hooks add "House rules" --text "Read @~/notes/rules.md" --all
+clim hooks add "Release" --text "Do not push until the tag is out" --tag release --when compact --mac all
+clim hooks mute "Release"                                       # pause it on this Mac only
+clim hooks rm "Release"                                         # everywhere it reaches; undo brings it back for 7 days
+```
+
+- Who: `--all`, or any mix of `--bot`, `--role`, `--tag`. `--session` works for a hook that stays on this Mac.
+- Where: `--mac this` is the default. `--mac all` reaches every Mac in the group, including one that joins later.
+- `@~/path` in the text is read from **each Mac's own file** every time. A hook may hold up to 8,000 characters with its files.
+- Turning a hook on, off or away changes what other sessions are told. Do it only when the user asked.
+- Each change is sent once with the revision just read. If it changed meanwhile, `clim` shows the current text and stops.
+
+## What Chat hides (app 1.67+)
+
+Settings > Chat can show, dim or hide routine messages, by kind and by text. **Only the view changes.** The agent still gets
+every message and the record keeps it.
+
+```bash
+clim hide                                                       # the six kinds and the text rules
+clim hide autocron dim                                          # notice · autocron · finished · hook · taskResult · other
+clim hide rule add "Build reports" --text "[Build]"             # messages that start with it; --match contains for anywhere
+clim hide preview "[Build] ready"                               # how one message would show; saves nothing
+```
+
+The longest matching text wins, and a rule goes before a kind. The words of a rule can be read on connected phones and
+through the API, so keep secrets out of them.
+
 ## Session notices (app 1.53+)
 
 A notice is a situation a person sets for several sessions at once — "use the work account today", "do not push until the
 release is cut". The app types it **once** into each target **agent** session when that session is at rest (not working, no
 question on screen, nothing in the input box), as one line `[Notice · until MM-DD] <text>` plus a reminder that no reply is needed.
+With `--request-reply` (1.67+) the line asks for an answer after the current task instead.
 Shell sessions are skipped, and a session opened while the notice lasts gets it too.
 
 ```bash
@@ -281,7 +340,7 @@ clim notices                               # the notices that apply to THIS sess
 - **Read yours at the start of a session and after the conversation is compacted** with `clim notices` — inside a CLI Manager
   terminal it is your own session. The app records the session as having read them; `--session <session>` does the same for that
   session, so to look without marking use `notice list`. Treat a `[Notice · …]` line that arrives as input the same way: act on
-  it, do not answer it.
+  it, and answer only when it ends with a request to reply.
 - To make this automatic, add one line to your session policy file (`prompts/session-policy.example.md`), for example:
   "At the start and after a compaction, run `clim notices` and follow what it says; a line that begins `[Notice` is a notice, not a question."
 - An app older than 1.53 has no `/v1/notices`, so `clim` stops before the call and names the version.

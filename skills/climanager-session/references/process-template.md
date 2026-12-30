@@ -36,7 +36,7 @@ app reachable (`clim doctor`), sleep prevented, load and disk below your limits,
 ### While running
 
 - Wait with `clim watch` in the background; react only when a session goes idle or asks something.
-- Put the batch's end conditions in one header checklist (`clim checklist new "<batch>" "<item>"…`) and
+- Put the batch's end conditions in one checklist (`clim checklist new "<batch>" "<item>"…`) and
   check items off as they finish — you see progress without reading any session.
 - Keep the batch's sessions in one session folder (`clim open … --session-folder "<batch>"`).
 - Give sessions that share a repository an order (B merges after A's deploy is ready).

@@ -9,7 +9,7 @@ description: >-
   session", "clim", "AI Control API", "onboarding", "set it up" or "register a project", and when they ask about a session opened this way ("is
   it done?"). From CLI Manager 1.11 it can also drive sessions the user opened — only when the
   request points at one. Also use it to hand the user a clickable session link, to ping the user
-  through the app inbox ("tell me when you need a login"), to keep a header checklist, to sort
+  through the app inbox ("tell me when you need a login"), to keep a checklist, to sort
   sessions into folders, to split a conversation when the user asks ("fork this into a new
   session"), and to run an agent on a schedule ("every weekday at 9").
 ---
@@ -17,14 +17,15 @@ description: >-
 # CLI Manager sessions (`clim`)
 
 Open a **visible** terminal inside the user's CLI Manager and run an agent there. The result stays on
-the user's screen, and the user can type into it or disconnect the AI at any time.
+the user's screen, and the user can type into it at any time.
 
 ## First-time setup (do this once)
 
 1. **CLI Manager v1.10.0 or later** — <https://github.com/woorichicken/CLI_manager/releases/latest>.
    Use **1.61+ for agent-only input**. The basics work from v1.10.0; newer features need newer apps (the version is on each row of the
    feature map below). Some commands require a newer app. Check the feature flags in `doctor --json` before automating input.
-2. In the app: **Settings > Agents > AI Control API** → on. The app writes
+2. In the app: **Settings > Agents > AI Control API**. It is on by default from app 1.52, and a switch the user
+   turned off stays off. Older apps need it turned on. The app writes
    `~/.climanager/control-api.json` (url + token, mode 600, deleted when the app quits).
 3. Check the connection. `CLI` is `scripts/clim.mjs` inside this skill's directory:
 
@@ -34,7 +35,7 @@ node "$CLI" doctor        # always first — exit 0 means ready; it also prints 
 node "$CLI" templates     # what can be launched (names come from the user's Settings > Templates)
 ```
 
-If `doctor` exits 5, ask the user to start the app and turn the API on. Do not work around it.
+If `doctor` exits 5, the app is not running or the switch is off. Ask the user. Do not work around it.
 
 ## Feature map — find what you need
 
@@ -43,8 +44,11 @@ Not a checklist to run — pick the row you need. Details for the app features a
 
 | Feature | Command | One line | App |
 | --- | --- | --- | --- |
-| First-time connection | `doctor` → user turns the API on → pick a folder → test session | "onboarding", "set it up", "register a project" — the step-by-step procedure (with templates, Chat view and phone) is the separate `climanager-onboarding` skill: `npx skills add woorichicken/skills@climanager-onboarding -g`, ask before installing. Without it: `doctor`, then let the user register the folder in the app (an API-registered folder carries the AI mark) | 1.39 |
-| Status · lists | `doctor` · `templates` · `workspaces` · `sessions [--all]` | is the API on, what can be opened, which sessions exist | 1.10 (`--all` 1.11) |
+| First-time connection | `doctor` → pick a folder → test session | "onboarding", "set it up", "register a project" — the step-by-step procedure (with templates, Chat view and phone) is the separate `climanager-onboarding` skill: `npx skills add woorichicken/skills@climanager-onboarding -g`, ask before installing. Without it: `doctor`, then let the user register the folder in the app (an API-registered folder carries the AI mark) | 1.39 |
+| Status · lists | `doctor` · `templates` · `workspaces` · `sessions [--all] [--role …] [--tag …]` | is the API on, what can be opened, which sessions exist | 1.10 (`--all` 1.11, filters 1.38) |
+| What the agent said | `turns <session> [--limit n]` | the conversation itself. Long answers are whole, while `read` shows the screen | 1.40 |
+| Limits | `usage` | how much of the Claude and Codex limits is used | 1.40 |
+| Role and tags | `label <session> --role lead\|work\|talk\|watch --tag <tag>` · `open --role --tag` | say what a session is for. Notices, hooks and `sessions` can pick by them | 1.38 |
 | Open and drive | `open` · `send` · `wait` · `read` · `focus` | open a visible terminal, type, wait, read the screen | 1.10 |
 | Agent input | `send <session> --agent-only "…"` | check for an agent before typing text or keys. First prompts use the guard automatically | 1.61 |
 | Memo | `memo <session>` · `close --ignore-memo` | review the memo before closing | 1.10 (multiple pages 1.21) |
@@ -52,9 +56,9 @@ Not a checklist to run — pick the row you need. Details for the app features a
 | Name · hand over · close | `rename [--claude]` · `release` · `close [--force] [--hand-to <s>]` | `close` refuses a busy session (exit 7) | 1.11 (`--hand-to` 1.21) |
 | Tidy the sidebar | `unregister` · `open --ephemeral` · `open --folder` | scratch folders go away with their last session | 1.12 |
 | Needs the user | `inbox login\|review\|question\|other "<one line>"` · `inbox list` · `inbox read` | bell + orange dot on the session; the user clicks to get there | 1.18 (read rule 1.22) |
-| Session folders · Related | `folders` · `folder new\|rename\|rm\|put\|out` · `relations` · `open --session-folder` | group sessions in *All sessions*; see who opened whom | 1.21 |
+| Session folders · Related | `folders` · `folder new\|rename\|rm\|put\|out` · `relations` · `relate` · `unrelate` · `open --session-folder` | group sessions in *All sessions*; see who opened whom and put a session under another | 1.21 (`relate` 1.45) |
 | Group what one session opened | `group [<session>]` · `open --group <name>` | collect the sessions one session opened into a `Group: …` folder | 1.21 |
-| Header checklist | `checklists` · `checklist new\|show\|add\|check\|edit\|rm-item\|rm` | the plan both of you see; it outlives sessions | 1.24 |
+| Checklists | `checklists` · `checklist new\|show\|add\|check\|edit\|tag\|star\|rename-item\|rm-item\|rm` | the plan both of you see; it outlives sessions | 1.24 (tags 1.67, star 1.68) |
 | Split a conversation | `fork [<session>] --message "…" [--excerpt]` | **only when the user asks** — a new session continues the conversation | 1.31 |
 | Loop projects | `loops` · `loop new\|start\|restart\|rm` | find the project id for an attached job or manage its terminal | 1.40 (changes 1.61) |
 | Bots | `bots` | check open items and items that need you | 1.53 |
@@ -64,7 +68,9 @@ Not a checklist to run — pick the row you need. Details for the app features a
 | One command on another Mac | `--on <host> <command>` — e.g. `--on "Build box" crons` | this Mac's API passes **one call** to the other Mac's CLI Manager over ssh. It does not open a session — `open --host` does that. The other Mac needs the app running with the API on — [details](references/app-features.md#one-command-on-another-mac---on-app-153) | 1.53 |
 | App settings | `settings [<key>]` · `settings set <key>=<value> …` | read and change what Settings shows; locked keys are refused with the reason, and one locked key means nothing changes — [details](references/app-features.md#app-settings-app-152) | 1.52 |
 | Chat and keyboard | `quick-replies` · `shortcuts` | list and edit individual replies and key bindings | 1.61 |
-| Notices | `notices` · `notice new [--mac this]\|list\|release\|rm` | a person's situation ("use the work account today") typed once into the agent sessions it names, when they are at rest; read yours at start and after compaction, act on it, do not reply — [details](references/app-features.md#session-notices-app-153) | 1.53 (`--mac` 1.61) |
+| Notices | `notices` · `notice new [--mac this] [--request-reply]\|list\|release\|rm` | a person's situation ("use the work account today") typed once into the agent sessions it names, when they are at rest; read yours at start and after compaction and act on it. Reply only when the notice asks — [details](references/app-features.md#session-notices-app-153) | 1.53 (`--mac` 1.61, `--request-reply` 1.67) |
+| Text hooks | `hooks` · `hooks add\|edit\|on\|off\|mute\|rm\|undo` | words the app adds to Claude Code at the start and after a compaction. They cannot run commands — [details](references/app-features.md#text-hooks-app-167) | 1.67 |
+| What Chat hides | `hide` · `hide <kind> dim` · `hide rule add` | fold or dim routine messages in Chat. The agent still gets them — [details](references/app-features.md#what-chat-hides-app-167) | 1.67 |
 | Extend the app (plugins) | the `climanager-plugin` skill — `new-plugin.mjs` · `check-plugin.mjs --run` | Mac panels, Chat menus and Usage providers. Install with `npx skills add woorichicken/skills@climanager-plugin -g` | 1.40 (custom character 1.55, Usage 1.65, phone menus 1.66) |
 | Wait on many | `watch [--prefix "AI: "]` | one line per event: `IDLE` · `QUESTION` · `LOAD` · `TIMEOUT` | 1.10 |
 | Shared rules | `policy` · `open --no-policy` | optional text appended to every first prompt | any |
@@ -117,7 +123,7 @@ from `templates`, or use `--agent` / `--command`.
 | --- | --- | --- |
 | 0 | ok | next step |
 | 3 | **a question or menu is on screen** | read the screen, answer with `--agent-only --keys` |
-| 4 | no such session / the user clicked Disconnect AI while you waited | stop using it; it reconnects if the user asks you to continue |
+| 4 | no such session, or it was released, closed or given a new terminal while you waited | stop using it and ask the user |
 | 5 | API off, app not running | ask the user to turn it on (see Troubleshooting) |
 | 6 | `send`: the start of your text is not visible on screen — it may have been cut | check `read --tail` and the conversation before considering a resend |
 | 7 | wait timed out — **still running** (also: `close` refused a busy session) | not a failure; wait again or report progress |
@@ -159,8 +165,9 @@ the app still has the prompt. Never open another session just to deliver it agai
    - Those three are the only questions clim answers on its own; anything else (permission prompts,
      warnings) still stops with exit 3. `--no-trust` turns it off.
 3. **Do not use `--force` on `send`** except to answer a free-text question ("What should I do differently?").
-4. **Exit 4 means stop.** The user clicked *Disconnect AI*. From app 1.11 another call would technically
-   reconnect, so this rule is what keeps you out — continue only when the user asks.
+4. **Exit 4 means stop.** The session was released (`clim release`), closed, or got a new terminal. From app 1.11
+   another call would technically reconnect, so this rule is what keeps you out — continue only when the user asks.
+   To end access altogether the user turns the API off (app 1.39+ has no *Disconnect AI* menu).
 5. **Sessions the user opened: only when the request points at them.** `clim sessions --all` finds them,
    and read / send / rename / close all work (app 1.11+). The first read or send turns the session green
    in the sidebar. If the user is typing there, your text mixes with theirs — read the screen first.
@@ -188,6 +195,8 @@ the app still has the prompt. Never open another session just to deliver it agai
   session sits idle while you think it is working. clim looks again and sends Enter once more. The result
   is in `--json` as `promptCheck` (open) / `submitCheck` (send): `started` · `submitted` · `busy` · `retried` · `unconfirmed` · `stuck`.
   On `unconfirmed` or `stuck`, inspect the screen. Never press Enter blindly.
+- **The screen is not the whole answer.** It wraps and scrolls. To quote or check what an agent said, use
+  `turns <session>` (app 1.40+).
 - **Long instructions can arrive cut.** `send` checks that the first 24 characters are on screen and
   exits 6 when they are not. For anything longer than a few lines, write it to a file and use
   `send --agent-only --file <path>` or `open --prompt-file <path>`. Locally the agent gets a file
@@ -218,7 +227,8 @@ instead of describing where it is.
 
 A login, 2FA or CAPTCHA, a result to look at, a decision you can't make: don't just ask in the terminal
 and stop — also put one line in the app's inbox. The user sees a bell count, an orange dot on the
-session and a Dock badge, and one click takes them to the session.
+session and a Dock badge. From app 1.68 the bell opens an **Inbox** tab with your request beside the session, and the
+user can answer there.
 
 ```bash
 node "$CLI" inbox login "Sign in to GitHub in the browser, then type 'done' here" --url https://github.com/login
@@ -248,7 +258,7 @@ node "$CLI" inbox read <request id>     # you solved it yourself, or the user an
   Keep test runs narrow, or use a session policy (below).
 - Different sessions writing reports should use **different output folders** — same-named folders
   overwrite each other.
-- **Keep the plan where the user sees it**: one header checklist per batch (`checklist new "<title>" "<item>"…`),
+- **Keep the plan where the user sees it**: one checklist per batch (`checklist new "<title>" "<item>"…`),
   checked off as items finish. It survives closing the sessions.
 - **Folders keep the sidebar readable**: `open --session-folder "<name>"`, or `group` to collect what one
   session opened. Set `CLIM_AUTO_GROUP=1` to have `open` do that by itself once a session has opened
@@ -285,7 +295,7 @@ Codex templates and `/` otherwise, so skill references work in both. Start from
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| `doctor` exits 5 | app not running or API toggle off | Settings > Agents > **AI Control API** |
+| `doctor` exits 5 | app not running, or the API was turned off | open the app, then Settings > Agents > **AI Control API** |
 | No "AI Control API" in Settings | app older than v1.9.0 | update CLI Manager |
 | `no_route` (exit 1) | the app is older than that command | update CLI Manager; the error names the version |
 | `terminal not started` | the app window is closed (app in background) | ask the user to open the window |
@@ -294,7 +304,7 @@ Codex templates and `/` otherwise, so skill references work in both. Start from
 | `send` exits 6 | the text arrived cut or scrolled away | inspect `read --tail` and check for a queued turn |
 | `inbox` from a Codex session can't find its session | Codex doesn't pass `CLIMANAGER_SESSION_ID` to its shell | add `--session <id>` |
 | A long `wait` ends with exit 5 | the long request was dropped; the app is fine | `doctor`, then `wait` in chunks of ≤240s |
-| Every session restarted, background jobs gone | installing an app update closes all terminals | sessions come back and agents resume the conversation, but running turns, dev servers and builds don't — check each session before you continue |
+| Every session restarted, background jobs gone | the app was updated or quit while the sessions ran inside it | agents resume the conversation, but running turns, dev servers and builds don't — check each session before you continue. With Settings > Terminal > **Keep Sessions Across Restarts** (app 1.48+, off by default) new sessions keep running through an update |
 | Port conflict | something else holds 47821 | change the port in Settings (user's decision) |
 | Running from another account/container | no discovery file | set `CLIM_URL` and `CLIM_TOKEN` |
 
@@ -307,11 +317,9 @@ claude mcp add --scope user --transport http cli-manager http://127.0.0.1:47821/
   --header "Authorization: Bearer <token>"
 ```
 
-Tools (app 1.36): `list_workspaces`, `list_templates`, `list_sessions`, `open_session`, `send_input`,
-`wait_for_idle`, `read_output`, `focus_session`, `rename_session`, `release_session`, `close_session`,
-session folders (`list_session_folders`, `create_session_folder`, `rename_session_folder`,
-`delete_session_folder`, `move_session_to_folder`), `list_session_relations`, `fork_session`,
-`unregister_workspace`, `inbox_notify`, `inbox_list`, and `checklist_*`. Autocron has no MCP tools —
+App 1.68 has 120 tools: sessions (`open_session`, `send_input`, `wait_for_idle`, `read_output`, `read_turns`, …),
+folders, relations, checklists, the inbox, notices, hooks, bots, loops, hosts, plugins, settings and the Browser tab.
+The current list is in [control-api.md](https://github.com/woorichicken/CLI_manager/blob/main/docs/architecture/control-api.md#mcp). Autocron has no MCP tools —
 use `clim cron`. This skill uses the REST path so it works without MCP configuration; the rules above
 apply to both.
 

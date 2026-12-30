@@ -13,7 +13,7 @@
  *   clim read <session> [--tail]
  *   clim close <session> [--force]   (a busy session is refused, exit code 7)
  *   clim inbox login "Sign-in needed" --url https://...   ask a human for help via the app inbox (app 1.18+)
- *   clim checklist new "release" "build" "publish"             header checklist (app 1.24+)
+ *   clim checklist new "release" "build" "publish"             checklist (app 1.24+)
  *   clim cron new "morning check" --schedule "0 9 * * 1-5" --cwd ~/x --agent claude --prompt "..."   Autocron (app 1.34+)
  *
  * Branch on the exit code — do not parse screen text:
@@ -144,7 +144,12 @@ const USAGE = `clim — drive CLI Manager sessions (AI Control API / REST)
   clim workspaces [query]                       registered folders
   clim unregister <workspace>                   unregister a workspace the AI registered (app 1.12+; files stay)
   clim policy [--template name]                 show the rules appended to first prompts (if any)
-  clim sessions [query] [--all]                 sessions marked as AI-driven (--all: every session, app 1.11+)
+  clim sessions [query] [--all] [--role <role>] [--tag <tag>]   sessions marked as AI-driven (--all: every session, app 1.11+ ·
+                                                role and tag filters: app 1.38+)
+  clim label <session> [--role lead|work|talk|watch|none] [--tag <tag>… | --add-tag <tag>… | --clear-tags]
+                                                read or change what a session is for (app 1.38+). --tag replaces the list
+  clim turns <session> [--limit <1-200>]        the conversation itself, whole answers included (default 20 turns, app 1.40+)
+  clim usage                                    Claude and Codex limits as the app last read them (app 1.40+)
 
   clim open <folder> [options]                  open a session
       --template <name>   run a template (see: clim templates)
@@ -159,6 +164,8 @@ const USAGE = `clim — drive CLI Manager sessions (AI Control API / REST)
       --effort <level>    claude: low · medium · high ... / codex: sets model_reasoning_effort
                           Codex is always started with -c check_for_update_on_startup=false (a first Enter used to pick "Update now")
       --name <label>      name shown in the sidebar
+      --role <role>       lead · work · talk · watch (app 1.38+)
+      --tag <tag>         repeat or separate with commas (app 1.38+)
       --prompt "<text>"   first prompt, sent once the program is ready
       --prompt-file <path>  local file reference or UTF-8 text for --host and --on
       --no-policy         do not append the session policy file
@@ -227,8 +234,10 @@ const USAGE = `clim — drive CLI Manager sessions (AI Control API / REST)
   clim hosts remove <name>                      delete a host (app 1.47+; 1.48 and older: only hosts the API added). Open sessions are not touched.
   clim hosts add|edit … --cli-manager | --tmux  new sessions on that host run in the other Mac's CLI Manager (they survive this Mac being off) / in tmux (app 1.49+)
   clim other-macs [on|off]                      read / switch this Mac's "Sessions from other Macs" (app 1.49+) — turn it on on the Mac that RECEIVES sessions
-  clim relations <session|current>                      Related pairs — opened / first worked on / added by hand (app 1.21+; ones a person removed are hidden)
-  clim fork [<session>] [options]               split a conversation into a new session, like the Chat view's Fork button (app 1.31+)
+  clim relations <session|current>              Related pairs — opened / first worked on / added by hand (app 1.21+; ones a person removed are hidden)
+  clim relate <parent> <child>                  put a session under another in Tree and Map (app 1.45+). Typing into a session does not do this.
+  clim unrelate <session> <other>               take a pair apart — only pairs the API made (app 1.45+)
+  clim fork [<session>] [options]               split a conversation into a new session, like Reply in thread in Chat (app 1.31+)
       Only when a person explicitly asks to split. No session = the current one (inside an app terminal).
       --message "<text>"  what the new session should do — typed once the agent is up
       --excerpt           copy only the recent turns up to the last reply to the new agent, instead of forking the whole conversation
@@ -269,18 +278,36 @@ const USAGE = `clim — drive CLI Manager sessions (AI Control API / REST)
       --mac all|this|<name>  app 1.61+ defaults to all connected Macs. Named Macs also include this Mac.
       length: --days N (1 = today only, the default) · --until YYYY-MM-DD · --until-released
       who:    --all · --to <session> (repeat or comma-separate) · --folder <session folder> · --tag <tag> (repeatable) · --role <lead|work|talk|watch>
+      --request-reply     ask for an answer once the current task is done (app 1.67+; without it no reply is needed)
       Shell sessions are skipped; a session opened while the notice lasts gets it too.
   clim notice list                              every notice and, per session, sent / waiting (why) / read — does not mark anything read
   clim notice release <notice> [--to <session>…] [--text "<text>"]   end it now; only the --to sessions get a "[Notice released] …" line
   clim notice rm <notice>                       delete the notice and its record (lines already typed stay)
 
-  clim checklists [--done|--all] [--project <workspace>]   header checklists (default: unfinished, app 1.24+)
-  clim checklist new "<title>" ["<item>"...] [--due YYYY-MM-DD] [--project <workspace>]
+  clim hooks                                    text the app adds to Claude Code sessions at the start and after a compaction (app 1.67+)
+  clim hooks add "<name>" --text "<text>"|--file <path> <who> [--when start|compact] [--mac this|all|<name>] [--off]
+      who: --all · --bot <name> · --role <role> · --tag <tag> · --session <session> (any match gets it once)
+      --mac this (default) keeps it on this Mac, all covers every Mac in the group, now and later
+      @~/path inside the text is read from each Mac's own file every time
+  clim hooks show|on|off|mute|unmute|rm|undo <hook>   off and rm reach every Mac that has it, mute only this one. undo takes back the last change
+  clim hooks edit <hook> [--name …] [--text …|--file …] [who] [--when …] [--mac …]
+  clim hooks receive on|off                     whether this Mac takes hooks from its group
+  clim hide                                     what Chat shows, dims or hides, by kind and by text rule (app 1.67+). The agent still gets every message
+  clim hide <kind> [show|dim|hide]              kinds: notice · autocron · finished · hook · taskResult · other
+  clim hide rule add "<name>" --text "<text>" [--match startsWith|contains] [--action hide|dim] [--at <position>] [--off]
+  clim hide rule show|edit|on|off|rm <rule>     the longest matching text wins, and a rule goes before a kind
+  clim hide preview "<text>" [--kind <kind>]    how a message would show. Nothing is sent or saved
+
+  clim checklists [--done|--all] [--project <workspace>] [--tag <tag>]   checklists (default: unfinished, app 1.24+ · --tag: 1.67+)
+  clim checklist new "<title>" ["<item>"...] [--due YYYY-MM-DD] [--project <workspace>] [--tag <tag>]
                                                 create — an unfinished list with the same title is reused and only new items are added
   clim checklist show <list>                    items with their numbers
   clim checklist add <list> "<item>"...         add items (text already there is skipped)
   clim checklist check <list> <number|id>... [--undo]   tick (--undo: untick)
   clim checklist edit <list> [--title "..."] [--due YYYY-MM-DD|none] [--project <workspace>|none]
+  clim checklist tag <list> <tag>…|--clear-tags   replace the tags (app 1.67+)
+  clim checklist star <list> [--undo]           starred lists come first (app 1.68+)
+  clim checklist rename-item <list> <number|id> "<text>"   change the words, keeping its place and its tick
   clim checklist rm-item <list> <number|id>     delete one item
   clim checklist rm <list>                      delete the checklist
       <list> is an id (first characters) or a title (case-insensitive). Checklists live apart from sessions and stay when a session closes.
@@ -324,10 +351,11 @@ const FLAGS_WITH_VALUE = new Set([
     'url', 'session', 'session-folder', 'hand-to', 'title', 'due', 'project', 'agent', 'model', 'effort', 'file',
     'message', 'turn', 'schedule', 'mode', 'cwd', 'loop', 'missed', 'within', 'group',
     'host', 'remote-cwd', 'target', 'account',
-    'until', 'days', 'to', 'text', 'tag', 'role', 'mac', 'owner-bot', 'expect', 'at', 'color', 'prompt-file'
+    'until', 'days', 'to', 'text', 'tag', 'role', 'mac', 'owner-bot', 'expect', 'at', 'color', 'prompt-file',
+    'add-tag', 'limit', 'bot', 'when', 'owner', 'match', 'action', 'id', 'kind'
 ])
 // Flags that may be given more than once — the values are collected into an array (`--to a --to b`).
-const REPEATABLE_FLAGS = new Set(['to', 'tag', 'mac'])
+const REPEATABLE_FLAGS = new Set(['to', 'tag', 'mac', 'add-tag', 'bot', 'when'])
 
 // ---------------------------------------------------------------- building the agent command
 // Which agent and model to open is built here so nobody has to hand-write the command each time.
@@ -416,7 +444,7 @@ function discovery() {
         fail(
             EXIT.NO_API,
             `The AI Control API is off (${DISCOVERY} not found).`,
-            'Open CLI Manager > Settings > Agents and turn on "AI Control API". The app must be running.'
+            'Is CLI Manager running? If it is, turn on "AI Control API" in Settings > Agents (on by default from app 1.52).'
         )
     }
     try {
@@ -428,7 +456,7 @@ function discovery() {
     }
 }
 
-async function api(method, path, body, { timeoutMs = 30_000, onRefused } = {}) {
+async function api(method, path, body, { timeoutMs = 30_000, onRefused, onConflict, lostHint } = {}) {
     const { url, token } = discovery()
     let response
     try {
@@ -438,9 +466,8 @@ async function api(method, path, body, { timeoutMs = 30_000, onRefused } = {}) {
                 Authorization: `Bearer ${token}`,
                 'Content-Type': 'application/json',
                 'X-Client-Name': process.env.CLIM_CLIENT || 'clim',
-                // Inside a CLI Manager terminal the app sets your session id. Sending it lets the app
-                // mark this session as the "master" (rose tint) once it opens other sessions.
-                // Display-only, self-reported; older app versions ignore the header.
+                // Inside a CLI Manager terminal the app sets your session id. Sending it lets the app put the
+                // sessions you open under this one. Self-reported; older app versions ignore the header.
                 ...(process.env.CLIMANAGER_SESSION_ID ? { 'X-Caller-Session': process.env.CLIMANAGER_SESSION_ID } : {})
             },
             body: body === undefined ? undefined : JSON.stringify(body),
@@ -450,7 +477,7 @@ async function api(method, path, body, { timeoutMs = 30_000, onRefused } = {}) {
         fail(
             EXIT.NO_API,
             `Could not connect to the API: ${url}`,
-            'Check that CLI Manager is running and the API is on in Settings > Agents. (clim doctor)'
+            lostHint ?? 'Check that CLI Manager is running and the API is on in Settings > Agents. (clim doctor)'
         )
     }
 
@@ -461,13 +488,15 @@ async function api(method, path, body, { timeoutMs = 30_000, onRefused } = {}) {
         const code = payload?.error?.code ?? String(response.status)
         const message = payload?.error?.message ?? text
         if (response.status === 409 && onRefused && payload?.error) onRefused(payload.error)
+        if (response.status === 409 && onConflict) await onConflict(code, message)
+        if (response.status >= 500 && lostHint) fail(1, `${code}: ${message}`, lostHint)
         if (code === 'input_busy') fail(EXIT.OTHER_TEXT, 'An unsent draft was left untouched.')
         if (code === 'awaiting_input') {
             process.stderr.write(`A question is on screen: ${message}\n`)
             process.stderr.write('Read the screen (clim read) and answer with keys: clim send <session> --agent-only --keys down,enter\n')
             process.exit(EXIT.AWAITING)
         }
-        // disconnected: the user clicked Disconnect AI while you were waiting (app 1.11+).
+        // disconnected: the session was released, closed or got a new terminal while you were waiting (app 1.11+).
         // not_controlled: what app 1.10 and earlier returned for that and for "not yours".
         if (code === 'disconnected' || code === 'not_controlled' || code === 'not_found') {
             fail(EXIT.NO_SESSION, `${code}: ${message}`)
@@ -481,7 +510,7 @@ async function api(method, path, body, { timeoutMs = 30_000, onRefused } = {}) {
             fail(1, `${code}: ${message}`, `The other Mac tried to send the call somewhere else; it was not followed (${remoteStatus ?? '?'}). Check that Mac's app version.`)
         }
         // An older app that does not know this command — the app has to be updated.
-        if (code === 'no_route') fail(1, `${code}: ${message}`, 'This command needs a newer CLI Manager (inbox: app 1.18+ · session folders, relations, --hand-to: app 1.21+ · checklist: app 1.24+ · fork: app 1.31+ · cron: app 1.34+ · hosts: app 1.45+ · hosts add/edit/remove: app 1.47+ · other-macs, --cli-manager: app 1.49+ · settings: app 1.52+ · notices, --on: app 1.53+).')
+        if (code === 'no_route') fail(1, `${code}: ${message}`, 'This command needs a newer CLI Manager (inbox: app 1.18+ · session folders, relations, --hand-to: app 1.21+ · checklist: app 1.24+ · fork: app 1.31+ · cron: app 1.34+ · hosts: app 1.45+ · hosts add/edit/remove: app 1.47+ · turns, usage: app 1.40+ · relate, unrelate: app 1.45+ · other-macs, --cli-manager: app 1.49+ · settings: app 1.52+ · notices, --on: app 1.53+ · hooks, hide: app 1.67+).')
         fail(1, `${code}: ${message}`, forwardHost || path.startsWith('/v1/hosts') ? HOST_CODE_HINTS[code] : undefined)
     }
     return payload
@@ -548,6 +577,129 @@ async function apiNewer(method, path, min, body, options) {
         fail(1, `This command needs CLI Manager ${min.join('.')}+ — the app is ${health?.version ?? 'unknown'}.`, 'Update the app.')
     }
     return api(method, path, body, options)
+}
+
+// ---------------------------------------------------------------- roles and tags (app 1.38+)
+
+const SESSION_ROLES = ['lead', 'work', 'talk', 'watch']
+const LABELS_MIN_APP = [1, 38, 0]
+const TURNS_MIN_APP = [1, 40, 0]
+const RELATE_MIN_APP = [1, 45, 0]
+// App 1.66 and older refuse a hook's `macs` and silently drop the revision on delete.
+const HOOKS_MIN_APP = [1, 67, 0]
+const HIDE_MIN_APP = [1, 67, 0]
+
+/** `--tag a,b --tag c` → ['a','b','c']. undefined when the flag was not given. */
+function tagsFrom(value) {
+    return value === undefined ? undefined : [value].flat().flatMap((v) => String(v).split(',')).map((t) => t.trim()).filter(Boolean)
+}
+
+/** `--role` → the API value. none clears it (null). */
+function roleFrom(value) {
+    if (value === undefined) return undefined
+    const role = String(value).trim().toLowerCase()
+    if (role === 'none') return null
+    if (!SESSION_ROLES.includes(role)) fail(EXIT.USAGE, `--role must be one of ${SESSION_ROLES.join(' · ')} · none: ${value}`)
+    return role
+}
+
+function labelText(session) {
+    return [session.role ? ` [${session.role}]` : '', ...(session.tags ?? []).map((tag) => ` #${tag}`)].join('')
+}
+
+/** An older app drops fields it does not know and still answers 200, so the version is checked before the call. */
+async function requireApp(min, what) {
+    const { version } = await api('GET', '/v1/health', undefined, { timeoutMs: 5_000 })
+    if (versionBelow(version, min)) {
+        fail(1, `${what} needs CLI Manager ${min.join('.')}+ — the app is ${version ?? 'unknown'}. Nothing was changed.`, 'Update the app.')
+    }
+}
+
+async function requireFeature(feature, what) {
+    if (!await supports(feature)) fail(1, `${what} is not available in this app. Nothing was changed.`, 'Update CLI Manager.')
+}
+
+/** An option that belongs to another action must stop the call: `hooks rm … --mac this` would remove it everywhere. */
+function onlyFlags(flags, allowed, usage) {
+    const extra = Object.keys(flags).filter((k) => k !== 'json' && !allowed.includes(k))
+    if (extra.length) fail(EXIT.USAGE, `Not used here: ${extra.map((k) => `--${k}`).join(' ')}`, usage)
+}
+
+/** id prefix or name → exactly one row. */
+function pickOne(rows, ref, what, line) {
+    const same = (name) => String(name ?? '').trim().toLowerCase() === String(ref).trim().toLowerCase()
+    const exact = rows.filter((row) => row.id === ref)
+    const hits = exact.length ? exact : rows.filter((row) => row.id.startsWith(ref) || same(row.name))
+    if (hits.length === 1) return hits[0]
+    fail(hits.length ? EXIT.USAGE : 1, hits.length ? `${hits.length} ${what}s match "${ref}":` : `No such ${what}: ${ref}`, (hits.length ? hits : rows).map(line).join('\n'))
+}
+
+/** Sends a change once with the revision that was just read. Changed meanwhile → show it and stop. Answer lost → do not resend. */
+function changeAsSeen(method, path, body, { now, look, changed = 'changed_since' }) {
+    return api(method, path, body, {
+        lostHint: `It may or may not have changed. Look first with ${look}. Do not send it again blindly.`,
+        onConflict: async (code, message) => {
+            if (code !== changed) fail(1, `${code}: ${message}`)
+            fail(1, `It changed after it was read, so nothing was sent (${code}). It is now:`, `${await now()}\nRun the command again if you still want the change.`)
+        }
+    })
+}
+
+// ---------------------------------------------------------------- text hooks (app 1.67+)
+
+const HOOKS_USAGE = 'clim hooks [list | show <hook> | add "<name>" --text "<text>" <who> | edit <hook> … | on|off|mute|unmute|rm|undo <hook> | receive on|off]'
+const HOOK_CONTENT = ['all', 'bot', 'role', 'tag', 'session', 'text', 'file', 'when', 'mac']
+const HOOKS_OPTIONS = { list: [], show: [], add: [...HOOK_CONTENT, 'off'], edit: [...HOOK_CONTENT, 'name'], on: [], off: [], mute: [], unmute: [], rm: [], undo: [], receive: [] }
+
+function hookLine(hook, group) {
+    const macName = (id) => group?.macs?.find((mac) => mac.id === id)?.name ?? id.slice(0, 8)
+    const t = hook.target ?? {}
+    const who = t.all ? 'all' : [...(t.bots ?? []).map((b) => `bot:${b}`), ...(t.roles ?? []).map((r) => `role:${r}`), ...(t.tags ?? []).map((x) => `#${x}`), ...(t.sessionIds ?? []).map((id) => `session:${id.slice(0, 8)}`)].join(' ')
+    const state = hook.change?.what === 'removed' ? 'removed' : !hook.enabled ? 'off' : hook.muted ? 'muted here' : 'on'
+    const macs = hook.macs === 'group' ? 'every Mac' : Array.isArray(hook.macs) ? hook.macs.map(macName).join(', ') : 'its own Mac'
+    const notes = [
+        ...(hook.delivery ?? []).filter((d) => d.status !== 'Added').map((d) => `${macName(d.id)}: ${d.status}`),
+        ...(hook.tooLong ? ['too long, not added'] : []),
+        ...(hook.files ?? []).filter((f) => f.problem).map((f) => `${f.path}: ${f.problem}`)
+    ]
+    return `${hook.id.slice(0, 8)}  ${state}  ${hook.name}  (${who} · ${(hook.when ?? []).join('+')} · ${macs})${notes.length ? `\n    ${notes.join(' · ')}` : ''}`
+}
+
+/** Only what was given goes into the body. `--mac this` on another Mac's hook means this Mac, not the owner's. */
+async function hookBody(flags, group, ownerId) {
+    const body = {}
+    const target = { bots: tagsFrom(flags.bot), roles: tagsFrom(flags.role), tags: tagsFrom(flags.tag), sessionIds: flags.session ? [await resolveSession(String(flags.session))] : undefined }
+    const named = Object.entries(target).filter(([, list]) => list?.length)
+    if (flags.all && named.length) fail(EXIT.USAGE, '--all cannot be combined with another target.')
+    if (flags.all) body.for = { all: true }
+    else if (named.length) body.for = Object.fromEntries(named)
+    if (flags.text !== undefined && flags.file !== undefined) fail(EXIT.USAGE, 'Use either --text or --file.')
+    if (flags.text !== undefined) body.text = flags.text
+    if (flags.file !== undefined) {
+        try { body.text = readFileSync(flags.file, 'utf8') } catch (error) { fail(EXIT.USAGE, `Could not read --file: ${flags.file} (${error.code ?? error.message})`) }
+    }
+    if (flags.when !== undefined) body.when = tagsFrom(flags.when)
+    if (flags.name !== undefined) body.name = flags.name
+    const macs = tagsFrom(flags.mac) ?? []
+    const mine = !ownerId || !group || ownerId === group.me
+    if (macs.length === 1 && macs[0] === 'this' && mine) body.macs = 'local'
+    else if (macs.length) {
+        if (forwardHost || !group) fail(EXIT.USAGE, 'Only --mac this works here: this Mac is not in a group, or the call goes through --on.')
+        if (macs.includes('all') && macs.length > 1) fail(EXIT.USAGE, 'Give --mac all alone.')
+        body.macs = macs[0] === 'all' ? 'group' : macs.map((name) => name === 'this' ? group.me : pickOne(group.macs, name, 'Mac', (mac) => `${mac.name} (${mac.id})`).id)
+    }
+    return body
+}
+
+// ---------------------------------------------------------------- what Chat hides (app 1.67+)
+
+const HIDE_USAGE = 'clim hide [<kind> [show|dim|hide] | rule show|add|edit|on|off|rm <rule> | preview "<text>" [--kind <kind>]]'
+const HIDE_RULE_OPTIONS = { show: [], add: ['text', 'match', 'action', 'id', 'at', 'off'], edit: ['name', 'text', 'match', 'action', 'at'], on: [], off: [], rm: [] }
+const hideRuleLine = (r) => `${r.index + 1}  ${r.id}  ${r.enabled ? 'on' : 'off'}  ${r.name}  ${r.match} ${JSON.stringify(r.text)} → ${r.action}`
+
+function positionFrom(value) {
+    if (!/^[1-9]\d*$/.test(value)) fail(EXIT.USAGE, '--at counts positions from 1.')
+    return Number(value) - 1
 }
 
 function hostAccountText(account) {
@@ -982,7 +1134,8 @@ const checklistUrl = (ref) => `/v1/checklists/${encodeURIComponent(ref)}`
 function checklistLine(c) {
     const due = c.due ? ` · due ${c.due}${c.overdue ? ' (overdue)' : ''}` : ''
     const project = c.workspaceName ? ` · ${c.workspaceName}` : ''
-    return `${c.id.slice(0, 8)}  ${c.title}  ${c.done}/${c.total}${c.complete ? ' done' : ''}${due}${project}`
+    const tags = (c.tags ?? []).map((tag) => ` #${tag}`).join('')
+    return `${c.id.slice(0, 8)}  ${c.starred ? '★ ' : ''}${c.title}  ${c.done}/${c.total}${c.complete ? ' done' : ''}${due}${project}${tags}`
 }
 
 function printChecklist(c) {
@@ -1213,6 +1366,13 @@ const commands = {
         const params = new URLSearchParams()
         if (flags.all) params.set('scope', 'all')
         if (positional[0]) params.set('query', positional[0])
+        const role = roleFrom(flags.role)
+        const tags = tagsFrom(flags.tag)
+        if (role === null || tags?.length > 1) fail(EXIT.USAGE, 'Filter by one role and one tag: clim sessions --role work --tag release')
+        // An older app ignores these filters and returns every session.
+        if (role || tags?.length) await requireApp(LABELS_MIN_APP, 'Filtering by role or tag')
+        if (role) params.set('role', role)
+        if (tags?.length) params.set('tag', tags[0])
         const query = params.toString()
         const sessions = await api('GET', `/v1/sessions${query ? `?${query}` : ''}`)
         if (flags.json) return process.stdout.write(json(sessions))
@@ -1223,7 +1383,7 @@ const commands = {
             // aiControlled exists from app 1.11; without it every listed session is an AI session.
             const mark = s.aiControlled === false ? 'user ' : 'AI   '
             process.stdout.write(
-                `${s.id.slice(0, 8)}  ${mark}${s.state.padEnd(8)}${s.awaitingInput ? 'question ' : '         '}${s.name}  (${s.cwd})\n`
+                `${s.id.slice(0, 8)}  ${mark}${s.state.padEnd(8)}${s.awaitingInput ? 'question ' : '         '}${s.name}${labelText(s)}  (${s.cwd})\n`
             )
         }
     },
@@ -1236,6 +1396,9 @@ const commands = {
         if (flags.template && flags.command) fail(EXIT.USAGE, '--template and --command cannot be used together — if you use --command, drop --template (the command replaces the template).')
         if (flags.agent && (flags.template || flags.command)) fail(EXIT.USAGE, '--agent cannot be used with --template or --command — pass only one (--model attaches to all three).')
         if (flags.agent && !AGENT_BASE[flags.agent]) fail(EXIT.USAGE, `--agent must be one of ${Object.keys(AGENT_BASE).join(' · ')}: ${flags.agent}`)
+        const role = roleFrom(flags.role)
+        const tags = tagsFrom(flags.tag)
+        if (role || tags?.length) await requireApp(LABELS_MIN_APP, 'Opening with a role or tag')
         const remoteHost = flags.host === undefined ? undefined : String(flags.host).trim()
         if (flags['remote-cwd'] !== undefined && !remoteHost) fail(EXIT.USAGE, '--remote-cwd goes with --host.')
         if (flags.host !== undefined) {
@@ -1293,6 +1456,8 @@ const commands = {
             ...(flags.name ? { name: flags.name } : {}),
             ...(flags.prompt ? { prompt: withPolicy(flags.prompt, flags) } : {}),
             ...(flags.focus ? { focus: true } : {}),
+            ...(role ? { role } : {}),
+            ...(tags?.length ? { tags } : {}),
             // Sidebar folder (app 1.12+). A missing name is created; omitted = the app setting ('AI Work').
             ...(flags.folder !== undefined ? { folder: String(flags.folder) } : {}),
             ...(flags['session-folder'] !== undefined ? { sessionFolder: String(flags['session-folder']) } : {}),
@@ -1619,6 +1784,170 @@ const commands = {
         if (flags.claude) await renameClaudeConversation(id, name)
     },
 
+    async label(positional, flags) {
+        if (positional.length !== 1) fail(EXIT.USAGE, 'clim label <session> [--role lead|work|talk|watch|none] [--tag <tag>… | --add-tag <tag>… | --clear-tags]')
+        const id = await resolveSession(positional[0])
+        const role = roleFrom(flags.role)
+        const tags = tagsFrom(flags.tag)
+        const added = tagsFrom(flags['add-tag'])
+        if ([tags, added, flags['clear-tags']].filter(Boolean).length > 1) fail(EXIT.USAGE, 'Give one of --tag (replaces the list), --add-tag or --clear-tags.')
+        await requireApp(LABELS_MIN_APP, 'Session labels')
+        let session = await api('GET', `/v1/sessions/${id}`)
+        const body = {
+            ...(role !== undefined ? { role } : {}),
+            ...(flags['clear-tags'] ? { tags: [] } : tags ? { tags } : added ? { tags: [...(session.tags ?? []), ...added] } : {})
+        }
+        if (Object.keys(body).length) session = await api('POST', `/v1/sessions/${id}/labels`, body)
+        if (flags.json) return process.stdout.write(json({ id, role: session.role ?? null, tags: session.tags ?? [] }))
+        process.stdout.write(`${id.slice(0, 8)}  ${session.name}${labelText(session) || '  no role, no tags'}\n`)
+    },
+
+    // A pair shows the second session under the first in the sidebar's Tree and in Map. Typing into a session makes none.
+    async relate(positional, flags) {
+        if (positional.length !== 2) fail(EXIT.USAGE, 'clim relate <parent> <child>')
+        const parent = await resolveSession(positional[0])
+        const child = await resolveSession(positional[1])
+        const result = await apiNewer('POST', `/v1/sessions/${parent}/relations`, RELATE_MIN_APP, { child })
+        if (flags.json) return process.stdout.write(json(result))
+        process.stdout.write(`${result.added ? 'related' : 'already related, left as it was'}: ${parent.slice(0, 8)} → ${child.slice(0, 8)}\n`)
+    },
+
+    async unrelate(positional, flags) {
+        if (positional.length !== 2) fail(EXIT.USAGE, 'clim unrelate <session> <other session>')
+        const first = await resolveSession(positional[0])
+        const second = await resolveSession(positional[1])
+        const result = await apiNewer('DELETE', `/v1/sessions/${first}/relations/${second}`, RELATE_MIN_APP)
+        if (flags.json) return process.stdout.write(json(result))
+        process.stdout.write(`${result.removed ? 'pair removed' : 'no such pair'}: ${first.slice(0, 8)} ↔ ${second.slice(0, 8)}\n`)
+    },
+
+    // The conversation itself, so a long answer is whole however narrow the terminal is.
+    async turns(positional, flags) {
+        if (positional.length !== 1) fail(EXIT.USAGE, 'clim turns <session> [--limit <1-200>]')
+        const limit = flags.limit === undefined ? 20 : Number(flags.limit)
+        if (!Number.isInteger(limit) || limit < 1 || limit > 200) fail(EXIT.USAGE, '--limit must be 1 to 200.')
+        const id = await resolveSession(positional[0])
+        const result = await apiNewer('GET', `/v1/sessions/${id}/turns?limit=${limit}`, TURNS_MIN_APP)
+        if (flags.json) return process.stdout.write(json(result))
+        process.stdout.write(`${result.agent ?? '?'}  ${result.turns.length} of ${result.total} turns${result.truncated ? ' (the start of the record was cut)' : ''}${result.working ? ' · working' : ''}\n`)
+        for (const turn of result.turns) {
+            const who = turn.role !== 'user' ? 'agent' : turn.via ? `from ${turn.via.from ?? turn.via.client ?? 'the API'}` : 'user'
+            const lines = (turn.parts ?? []).map((part) => part.kind === 'thinking' ? ''
+                : ['text', 'compact', 'notice'].includes(part.kind) ? String(part.text ?? '').trimEnd()
+                : part.kind === 'shell' ? `! ${part.command}`
+                : `[${part.kind}${part.name ? ` ${part.name}` : ''}]`)
+            const when = turn.ts ? ` · ${new Date(turn.ts).toLocaleString('sv-SE').slice(0, 16)}` : ''
+            process.stdout.write(`\n── ${who}${when}\n${lines.filter(Boolean).join('\n')}\n`)
+        }
+    },
+
+    async usage(_positional, flags) {
+        const result = await apiNewer('GET', '/v1/usage', TURNS_MIN_APP)
+        if (flags.json) return process.stdout.write(json(result))
+        const part = (label, w) => w ? `${label} ${Math.round(w.usedPercent)}%${w.resetsAt ? ` (resets ${new Date(w.resetsAt).toLocaleString('sv-SE').slice(0, 16)})` : ''}` : null
+        const line = (parts) => parts.filter(Boolean).join(' · ') || 'no reading yet'
+        process.stdout.write(`Claude  ${line([part('5 hours', result.claude?.fiveHour), part('7 days', result.claude?.sevenDay)])}\n`)
+        process.stdout.write(`Codex   ${line([part('week', result.codex?.weekly)])}\n`)
+    },
+
+    // Settings > Hooks: text the app adds to Claude Code sessions at the start and after a compaction.
+    async hooks(positional, flags) {
+        const [action = 'list', ref] = positional
+        if (!Object.hasOwn(HOOKS_OPTIONS, action) || positional.length > 2 || (action === 'list') !== (ref === undefined)) fail(EXIT.USAGE, HOOKS_USAGE)
+        onlyFlags(flags, [...HOOKS_OPTIONS[action], 'owner'], HOOKS_USAGE)
+        if (action === 'receive' && !['on', 'off'].includes(ref)) fail(EXIT.USAGE, 'clim hooks receive on|off')
+        if (forwardHost && ['mute', 'unmute', 'receive'].includes(action)) fail(EXIT.USAGE, `hooks ${action} works only on the Mac itself, not through --on.`)
+        await requireApp(HOOKS_MIN_APP, 'clim hooks')
+        const state = await api('GET', '/v1/hooks')
+        const line = (hook) => hookLine(hook, state.group)
+        const say = (text, result) => process.stdout.write(flags.json ? json(result) : `${text}${result.problem ? `\nproblem: ${result.problem}` : ''}\n`)
+
+        if (action === 'list') {
+            const lines = state.hooks.length ? state.hooks.map(line) : ['No hooks.']
+            if (state.removed?.length) lines.push('removed (clim hooks undo <hook> brings one back):', ...state.removed.map(line))
+            if (state.recovery) lines.push('This Mac has to decide about its shared hooks — the user does that in Settings > Hooks.')
+            return say(lines.join('\n'), state)
+        }
+        if (action === 'receive') {
+            const result = await api('POST', '/v1/hooks/receive', { receiving: ref === 'on' })
+            return say(result.receiving ? 'This Mac takes hooks from its group.' : 'This Mac takes no hooks from other Macs. Its copies are gone.', result)
+        }
+        if (action === 'add') {
+            const body = { ...await hookBody(flags, state.group), name: ref, ...(flags.off ? { enabled: false } : {}) }
+            if (body.text === undefined || !body.for) fail(EXIT.USAGE, 'Give the text (--text or --file) and who gets it (--all, --bot, --role, --tag or --session).')
+            const result = await api('POST', '/v1/hooks', body, { lostHint: 'It may have been added. Look with clim hooks before trying again.' })
+            return say(`${state.hooks.some((h) => h.id === result.hook.id) ? 'the same hook is already there' : 'added'}:\n${line(result.hook)}`, result)
+        }
+        const owner = flags.owner === undefined ? undefined : pickOne(state.group?.macs ?? [], flags.owner, 'Mac', (mac) => `${mac.name} (${mac.id})`).id
+        const pool = [...state.hooks, ...(action === 'undo' ? state.removed ?? [] : [])].filter((h) => !owner || h.ownerId === owner)
+        const hook = pickOne(pool, ref, 'hook', line)
+        if (action === 'show') return say(`${line(hook)}\n\n${hook.text}`, { hook })
+        const seen = new URLSearchParams({ ...(hook.ownerId ? { ownerId: hook.ownerId } : {}), ...(hook.rev ? { rev: hook.rev } : {}) })
+        const send = (method, suffix, body) => changeAsSeen(method, `/v1/hooks/${encodeURIComponent(hook.id)}${suffix}${seen.size ? `?${seen}` : ''}`, body, {
+            look: `clim hooks show ${hook.id.slice(0, 8)}`,
+            now: async () => (await api('GET', '/v1/hooks')).hooks.filter((h) => h.id === hook.id).map((h) => `${line(h)}\n\n${h.text}`).join('\n') || 'no longer in the list'
+        })
+        const told = (text, result) => say(`${text}: ${result.hook?.name === undefined ? hook.name : line(result.hook)}`, result)
+        if (action === 'on' || action === 'off') {
+            // Sending the same value again would use up the one change that undo can take back.
+            if (hook.enabled === (action === 'on')) return say(`already ${action}: ${line(hook)}`, { hook })
+            return told(`turned ${action}`, await send('PATCH', '', { enabled: action === 'on' }))
+        }
+        if (action === 'mute' || action === 'unmute') {
+            if (hook.muted === undefined) fail(1, `This hook is on this Mac only. Use clim hooks ${action === 'mute' ? 'off' : 'on'} instead.`)
+            return told(action === 'mute' ? 'paused on this Mac' : 'resumed on this Mac', await send('POST', '/mute', { muted: action === 'mute' }))
+        }
+        if (action === 'edit') {
+            const body = await hookBody(flags, state.group, hook.ownerId)
+            if (!Object.keys(body).length) fail(EXIT.USAGE, 'Give what to change: --name, --text, --file, --when, --mac or who gets it.')
+            return told('changed', await send('PATCH', '', body))
+        }
+        if (action === 'rm') return say(`removed: ${hook.name} (clim hooks undo ${hook.id.slice(0, 8)} brings it back within 7 days)`, await send('DELETE', ''))
+        return told('undid the last change', await send('POST', '/undo'))
+    },
+
+    // Settings > Chat: which messages the conversation view shows, dims or hides. The agent still gets them all.
+    async hide(positional, flags) {
+        const [first, second, ref] = positional
+        const say = (text, result) => process.stdout.write(flags.json ? json(result) : `${text}\n`)
+        const rules = async () => (await api('GET', '/v1/hide-rules')).rules
+        if (first !== 'rule') {
+            if (positional.length > 2 || (first === 'preview' && !second) || (first !== 'preview' && second && !['show', 'dim', 'hide'].includes(second))) fail(EXIT.USAGE, HIDE_USAGE)
+            onlyFlags(flags, first === 'preview' ? ['kind'] : [], HIDE_USAGE)
+            await requireApp(HIDE_MIN_APP, 'clim hide')
+            if (first === undefined) {
+                const { messageVisibility } = await api('GET', '/v1/chat-visibility')
+                const list = await rules()
+                return say([...Object.entries(messageVisibility).map(([kind, action]) => `${kind}  ${action}`), '', ...(list.length ? list.map(hideRuleLine) : ['No text rules.'])].join('\n'), { messageVisibility, rules: list })
+            }
+            if (first === 'preview') {
+                const result = await api('POST', '/v1/chat-visibility/preview', { text: second, ...(flags.kind ? { kind: flags.kind } : {}) })
+                return say(`${result.action}${result.rule ? ` — rule ${result.rule.id}` : result.kind ? ` — kind ${result.kind}` : ''}`, result)
+            }
+            const path = `/v1/chat-visibility/${encodeURIComponent(first)}`
+            const result = second ? await api('PATCH', path, { action: second }) : await api('GET', path)
+            return say(`${result.kind}  ${result.action}`, result)
+        }
+        if (!Object.hasOwn(HIDE_RULE_OPTIONS, second ?? '') || !ref || positional.length > 3) fail(EXIT.USAGE, HIDE_USAGE)
+        onlyFlags(flags, HIDE_RULE_OPTIONS[second], HIDE_USAGE)
+        const body = Object.fromEntries(['name', 'text', 'match', 'action', 'id'].filter((k) => flags[k] !== undefined).map((k) => [k, flags[k]]))
+        if (flags.at !== undefined) body.index = positionFrom(flags.at)
+        if (second === 'add' && !flags.text) fail(EXIT.USAGE, 'Give the text to look for: --text "[Build]"')
+        if (second === 'edit' && !Object.keys(body).length) fail(EXIT.USAGE, 'Give what to change: --name, --text, --match, --action or --at.')
+        await requireApp(HIDE_MIN_APP, 'clim hide')
+        if (second === 'add') {
+            const result = await api('POST', '/v1/hide-rules', { ...body, name: ref, ...(flags.off ? { enabled: false } : {}) }, { lostHint: 'It may have been added. Look with clim hide before trying again.' })
+            return say(`${result.created ? 'added' : 'the same rule is already there'}:\n${hideRuleLine(result.rule)}`, result)
+        }
+        const rule = pickOne(await rules(), ref, 'rule', hideRuleLine)
+        if (second === 'show') return say(hideRuleLine(rule), { rule })
+        const change = second === 'rm' ? undefined : second === 'edit' ? body : { enabled: second === 'on' }
+        const result = await changeAsSeen(second === 'rm' ? 'DELETE' : 'PATCH', `/v1/hide-rules/${encodeURIComponent(rule.id)}?rev=${encodeURIComponent(rule.rev)}`, change, {
+            changed: 'hide_rule_changed', look: 'clim hide', now: async () => (await rules()).map(hideRuleLine).join('\n')
+        })
+        return say(second === 'rm' ? `removed: ${rule.name}` : `changed:\n${hideRuleLine(result.rule)}`, result)
+    },
+
     async release(positional) {
         const id = await resolveSession(positional[0])
         await api('POST', `/v1/sessions/${id}/release`)
@@ -1895,10 +2224,7 @@ const commands = {
         const body = {}
         if (action === 'add' || flags.text !== undefined) body.text = flags.text ?? ref
         if (flags.color !== undefined) body.color = flags.color === 'none' ? null : flags.color
-        if (flags.at !== undefined) {
-            if (!/^[1-9]\d*$/.test(flags.at)) fail(EXIT.USAGE, '--at counts positions from 1.')
-            body.index = Number(flags.at) - 1
-        }
+        if (flags.at !== undefined) body.index = positionFrom(flags.at)
         if (action === 'edit' && !Object.keys(body).length) fail(EXIT.USAGE, 'Give --text, --color or --at.')
         const url = '/v1/quick-replies'
         let result = action === 'add' ? await api('POST', url, body) : await api('GET', url)
@@ -1940,7 +2266,7 @@ const commands = {
         const result = await apiNewer('GET', flags.session ? `/v1/notices?session=${encodeURIComponent(session)}` : '/v1/notices?mine=1', NOTICES_MIN_APP)
         if (flags.json) return process.stdout.write(json(result))
         if (result.notices.length === 0) return process.stdout.write('No notice applies to this session now.\n')
-        for (const n of result.notices) process.stdout.write(`${n.prefix} ${n.text}\n`)
+        for (const n of result.notices) process.stdout.write(`${n.requestReply ? n.line : `${n.prefix} ${n.text}`}\n`)
     },
 
     async notice(positional, flags) {
@@ -1957,6 +2283,10 @@ const commands = {
                     fail(EXIT.USAGE, 'Give --mac this, --mac all, or one or more Mac names.')
                 }
                 body.macs = ['this', 'all'].includes(names[0]) ? names[0] : names
+            }
+            if (flags['request-reply']) {
+                await requireFeature('notice-request-reply', '--request-reply (app 1.67+)')
+                body.requestReply = true
             }
             const result = await apiNewer('POST', '/v1/notices', flags.mac ? [1, 61, 0] : NOTICES_MIN_APP, body)
             if (flags.json) return process.stdout.write(json(result))
@@ -2062,6 +2392,12 @@ const commands = {
         if (flags.done && flags.all) fail(EXIT.USAGE, 'Pass only one of --done and --all.')
         const params = new URLSearchParams({ status: flags.all ? 'all' : flags.done ? 'done' : 'open' })
         if (flags.project) params.set('project', String(flags.project))
+        const tags = tagsFrom(flags.tag)
+        if (tags) {
+            if (tags.length !== 1) fail(EXIT.USAGE, 'Filter by one tag: clim checklists --tag <tag>')
+            await requireFeature('checklist-tags', 'Checklist tags (app 1.67+)')
+            params.set('tag', tags[0])
+        }
         const result = await api('GET', `/v1/checklists?${params}`)
         if (flags.json) return process.stdout.write(json(result))
         if (result.checklists.length === 0) return process.stdout.write('No checklists.\n')
@@ -2070,7 +2406,7 @@ const commands = {
 
     async checklist(positional, flags) {
         const [action, ...args] = positional
-        const usage = 'clim checklist new|show|add|check|edit|rm-item|rm — see clim --help.'
+        const usage = 'clim checklist new|show|add|check|edit|tag|star|rename-item|rm-item|rm — see clim --help.'
         const need = (value, hint) => {
             if (!value) fail(EXIT.USAGE, `Missing argument: ${hint}`)
             return value
@@ -2081,7 +2417,11 @@ const commands = {
 
         if (action === 'new') {
             const [title, ...items] = args
+            const tags = tagsFrom(flags.tag)
+            if (tags && !tags.length) fail(EXIT.USAGE, '--tag needs a value.')
+            if (tags) await requireFeature('checklist-tags', 'Checklist tags (app 1.67+)')
             const body = {
+                ...(tags ? { tags } : {}),
                 title: need(title, 'clim checklist new "<title>" ["<item>"...]'),
                 ...(items.length ? { items } : {}),
                 ...(flags.due ? { due: String(flags.due) } : {}),
@@ -2125,6 +2465,26 @@ const commands = {
             }
             if (Object.keys(body).length === 0) fail(EXIT.USAGE, 'Pass what to change: --title · --due · --project')
             return show((await api('POST', checklistUrl(ref), body)).checklist)
+        }
+        if (action === 'tag' || action === 'star') {
+            const ref = need(args[0], action === 'tag' ? 'clim checklist tag <list> <tag>… (or --clear-tags)' : 'clim checklist star <list> [--undo]')
+            const tags = tagsFrom(args.slice(1))
+            if (action === 'tag' && Boolean(flags['clear-tags']) === tags.length > 0) fail(EXIT.USAGE, 'Give tags or --clear-tags. The tags replace the ones on the list.')
+            if (action === 'star' && args.length > 1) fail(EXIT.USAGE, 'Star one list at a time.')
+            await requireFeature(action === 'tag' ? 'checklist-tags' : 'checklist-star', action === 'tag' ? 'Checklist tags (app 1.67+)' : 'Checklist stars (app 1.68+)')
+            const url = checklistUrl(await resolveChecklist(ref))
+            const { checklist: seen, headRev } = await api('GET', url)
+            // A list can live on another Mac whose app is older: it answers without the field and would drop the change.
+            if (!headRev || seen[action === 'tag' ? 'tags' : 'starred'] === undefined) fail(1, 'The Mac that has this list runs an older CLI Manager. Nothing was changed.', 'Update CLI Manager there.')
+            return show((await changeAsSeen('POST', `${checklistUrl(seen.id)}?rev=${encodeURIComponent(headRev)}`, action === 'tag' ? { tags } : { starred: !flags.undo }, {
+                look: `clim checklist show ${seen.id.slice(0, 8)}`, now: async () => checklistLine((await api('GET', checklistUrl(seen.id))).checklist)
+            })).checklist)
+        }
+        if (action === 'rename-item') {
+            const hint = 'clim checklist rename-item <list> <number|id> "<new text>"'
+            const ref = await resolveChecklist(need(args[0], hint))
+            const item = need(args[1], hint)
+            return show((await api('POST', `${checklistUrl(ref)}/items/${encodeURIComponent(item)}`, { text: need(args[2], hint) })).checklist)
         }
         if (action === 'rm-item') {
             const ref = await resolveChecklist(need(args[0], 'clim checklist rm-item <list> <number|id>'))

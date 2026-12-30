@@ -16,11 +16,12 @@ Works with [CLI Manager](https://github.com/woorichicken/CLI_manager), a macOS a
 - “Start three sessions, one per package. Tell me when each finishes.”
 - “Is that session done?”
 - “Every weekday at 9, run the morning check in `~/code/api`.”
+- “What did that session answer? Show me all of it.”
 
 ## Set up
 
 1. Install [CLI Manager](https://github.com/woorichicken/CLI_manager/releases/latest) 1.10 or later. Use 1.61+ if scripts will type into agent sessions.
-2. Turn on **Settings › Agents › AI Control API**. It listens on this Mac only.
+2. Check **Settings › Agents › AI Control API**. It is on by default from app 1.52 and listens on this Mac only.
 3. Ask your agent to check the connection.
 
 For a guided first run, add [`climanager-onboarding`](../climanager-onboarding).
