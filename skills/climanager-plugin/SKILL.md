@@ -2,7 +2,7 @@
 name: climanager-plugin
 description: >-
   Build, check and install a CLI Manager plugin (app 1.40.0+): scaffold a plugin folder from a template, check its
-  climanager-plugin.json against app 1.66.0, run its server the way the app does (Chat menus, usage readings, an
+  climanager-plugin.json against app 1.68.0, run its server the way the app does (Chat menus, usage readings, an
   error for unknown methods, ending when stdin closes), then install it from Settings › Plugins and share it from GitHub.
   Use when the user asks for "a CLI Manager plugin", "an extension for CLI Manager", "a header button / tab page in CLI
   Manager", "a group in the Chat @ menu", "check my plugin", or edits climanager-plugin.json. Driving sessions in the app
@@ -32,17 +32,17 @@ If this file and those disagree, they are right.
 ```bash
 P=<this skill>/scripts
 node $P/new-plugin.mjs <folder> --id <id> --name "<Name>" [--title "<Tab title>"] [--no-panel] [--no-mentions] [--network api.example.com]
-node $P/check-plugin.mjs <folder> --app-version 1.66.0 --run [--call <method>='{"json":1}']   # 0 pass · 1 problem · 2 usage
+node $P/check-plugin.mjs <folder> --app-version 1.68.0 --run [--call <method>='{"json":1}']   # 0 pass · 1 problem · 2 usage
 ```
 
 1. **Scaffold** — an empty folder only. You get `server.mjs` (a dependency-free readline loop that ends when stdin closes)
    and `panel/` (calls the server every 5 s).
 2. **Edit** — add server methods; call them from the panel with `window.climanager.call('<method>', params)`.
-3. **Check** — The checker applies the 1.66.0 manifest rules, verifies that `server` and `panel.entry` are files inside
+3. **Check** — The checker applies the 1.68.0 manifest rules, verifies that `server` and `panel.entry` are files inside
    the folder and checks the 5,000-file cap. `--app-version` tests `requires.climanager` and sets the server's
    `CLIMANAGER_APP_VERSION`. With trusted code, add `--run` to check the declared methods (`mentions.search` within
    1.5 s, `usage.read` within 15 s), any extra `--call` within 15 s, an `error` for an unknown method, and **exit within
-   2 s of stdin closing**. To compare the parser against app source, point `CLIMANAGER_REPO` at a 1.66.0 checkout and
+   2 s of stdin closing**. To compare the parser against app source, point `CLIMANAGER_REPO` at a 1.68.0 checkout and
    run `node --test scripts/manifest.test.mjs` in this skill folder.
 4. **In the app** — CLI Manager 1.40.0 or later. Settings › Plugins: turn the global switch on (off by default) → From a
    folder… → read the warnings and file list → Install. The plugin's header button opens its tab. After editing, press
@@ -75,7 +75,7 @@ const result = { readAt: new Date().toISOString(), services: [] }
 
 For a reading with data, each service needs a `name` and `rows`. Each row needs `windows`, for example
 `[{ "label": "Day", "usedPercent": 42, "resetsAt": null }]`. Use ISO 8601 timestamps with a time zone.
-See the [usage format](https://github.com/woorichicken/CLI_manager/blob/v1.66.0/docs/architecture/plugins.md#usage)
+See the [usage format](https://github.com/woorichicken/CLI_manager/blob/v1.68.0/docs/architecture/plugins.md#usage)
 for limits and optional fields. Usage alerts and `/v1/usage` still use the app's own tracker.
 
 ## Manage plugins with the Control API
