@@ -16,7 +16,7 @@ Everything below the line is filled in with the person.
 ## Opening and waiting
 
 ```bash
-node "$CLI" open "<project folder>" --agent claude --name "Lead: <project>" \
+node "$CLI" open "<project folder>" --agent claude --name "Lead: <project>" --role lead \
   --session-folder "Team: <project>" \
   --prompt "Read <team folder>/roles/team-lead.md, then <team folder>/batches/<batch>/briefs/<project>.md, and follow it."
 node "$CLI" send <lead id> --agent-only --file <brief>       # a lead that is already open

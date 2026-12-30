@@ -25,7 +25,7 @@ goes to the chief.
 ## Work sessions
 
 - At most __ work sessions per lead at once, __ across the whole team.
-- Open one: `node "$CLI" open "<folder>" --agent claude --name "Work: <project> <task>" --session-folder "Team: <project>" --prompt "Read <brief path> and follow it."`
+- Open one: `node "$CLI" open "<folder>" --agent claude --name "Work: <project> <task>" --role work --session-folder "Team: <project>" --prompt "Read <brief path> and follow it."`
 - Wait: `node "$CLI" watch --prefix "Work: <project>"` in the background.
 - Every brief says: who to report to · where the report goes · the end condition.
 

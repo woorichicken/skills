@@ -78,7 +78,7 @@ and that the leads it opens the same way will too — if the user wants prompts 
 `--command claude` instead and put the same choice in the role cards.
 
 ```bash
-node "$CLI" open "<folder>" --agent claude --name "Chief" \
+node "$CLI" open "<folder>" --agent claude --name "Chief" --role lead \
   --prompt "Read README.md in this folder and follow its reading order. Then tell me in five lines what you know and what you still need from me."
 ```
 
@@ -93,7 +93,9 @@ Offer these to the user while filling the cards. Write one into a role card only
 - **Briefs are files**: `<folder>/batches/<batch>/briefs/<task>.md`, sent with `send --agent-only --file`.
   Check for `input-require-agent` in the target app's `doctor --json` (1.61+) before unattended delivery.
   Remote sessions receive the file contents. Review them before sending.
-- **Names carry the layer**: `Lead: <project>`, `Work: <project> <task>`. Put a project's sessions in
+- **Names and roles carry the layer**: `Lead: <project>` with `--role lead`, `Work: <project> <task>` with `--role work`
+  (app 1.38+; leave `--role` out on an older app). From app 1.68 the sidebar lists sessions with the role lead under
+  **Leads**, with how many run below each. Put a project's sessions in
   one session folder (`--session-folder "Team: <project>"`). Wait with
   `node "$CLI" watch --prefix "Lead: "` in the background.
 - **Decisions are written down when they are made** (`decisions/YYYY-MM.md`), with who decided.
