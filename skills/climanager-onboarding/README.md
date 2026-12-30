@@ -15,7 +15,7 @@ Your agent walks through the setup with you and tries each step:
 3. open and close one test session, with no model cost
 4. if you want them, set up templates, the Chat view and the phone connection
 
-It asks before choosing a folder. You turn the settings on yourself.
+It asks before choosing a folder. Anything that has to be switched on, you switch on yourself.
 
 ## Try it
 
