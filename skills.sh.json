@@ -36,13 +36,12 @@
     },
     {
       "title": "에이전트 여럿 돌리기",
-      "description": "CLI Manager 앱에서 세션을 열고, 팀을 꾸리고, 사람 인증을 모은다.",
+      "description": "CLI Manager 앱에서 세션을 열고, 팀을 꾸리고, 플러그인을 만든다.",
       "skills": [
         "climanager-session",
         "climanager-onboarding",
         "climanager-team",
-        "climanager-plugin",
-        "auth-queue"
+        "climanager-plugin"
       ]
     }
   ]
